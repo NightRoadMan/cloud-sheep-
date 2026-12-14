@@ -70,6 +70,16 @@ export function pasture(herd,random=Math.random){
     h.leap=null
     h.next=clock+range(1.55,2.7)
   }
+  function perch(h,id,from){
+    halt(h)
+    const dir=Math.sign(h.angle)||1
+    h.rest=.66*dir
+    h.visit={insect:id,dir,from,start:clock,arrive:clock,land:clock+.32,sneeze:clock+1.58}
+    h.next=clock+3.7
+    nextVisit=clock+range(6,10)
+    lastRunner=h
+    insect=1-id
+  }
   function route(h,to,exit){
     const from={...h.pos},dx=to.x-from.x,dy=to.y-from.y
     const heading=Math.atan2(dx,dy*1.6)
@@ -176,11 +186,11 @@ export function pasture(herd,random=Math.random){
     }
     return h.walk
   }
-  function tick(dt,now,held,remove){
+  function tick(dt,now,held,remove,carrying=false){
     clock+=dt
     const available=herd.filter(h=>!h.walk&&h!==held&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55)
     depart(available)
-    invite(available)
+    if(!carrying)invite(available)
     skip(available.filter(h=>!h.visit))
     for(const h of [...herd]){
       if(held===h)continue
@@ -196,5 +206,5 @@ export function pasture(herd,random=Math.random){
       h.grazing+=(Number(feeding)-h.grazing)*(1-Math.exp(-dt*5))
     }
   }
-  return {create,halt,landing,tick,release(){reservation=null},get time(){return clock}}
+  return {create,halt,perch,landing,tick,release(){reservation=null},get time(){return clock}}
 }

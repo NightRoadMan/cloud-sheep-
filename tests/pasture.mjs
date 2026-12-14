@@ -81,3 +81,20 @@ for(let i=1;i<=60*36;i++){
   }else if(garden.time>v.sneeze)finished=true
 }
 assert.ok(interrupted&&perched&&finished&&insects.size===2)
+
+// Holding a butterfly reserves it even if the automatic chase timer is due.
+const players=[]
+const field=pasture(players,()=>.67)
+const lamb={...field.create(470,1300,72,.5,-50),size:72,born:-50,tickled:-50}
+players.push(lamb)
+for(let i=0;i<30;i++)field.tick(.1,i*.1,lamb,()=>assert.fail(),true)
+assert.ok(!lamb.visit)
+field.perch(lamb,1,{x:430,y:470,z:900})
+assert.equal(lamb.visit.insect,1)
+assert.equal(lamb.route,null)
+assert.ok(lamb.visit.sneeze>lamb.visit.land)
+const stop=lamb.visit.sneeze
+for(let i=0;i<17;i++)field.tick(.1,3+i*.1,null,()=>assert.fail())
+assert.ok(field.time>stop&&lamb.visit&&!lamb.route)
+field.halt(lamb)
+assert.equal(lamb.visit,null)

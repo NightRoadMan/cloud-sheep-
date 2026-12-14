@@ -13,7 +13,7 @@ cam.position.z=2000
 function resize(){let k=Math.min(1.12,devicePixelRatio*canvas.clientHeight/H);R.setSize(W*k,H*k,false)}
 onresize=resize;resize()
 document.body.style.setProperty('--pic','url("'+document.images[0].src+'")')
-canvas.setAttribute('aria-label','Потяните кусочек облака на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку.')
+canvas.setAttribute('aria-label','Перетащите бабочку на нос овечки. Подёргайте облако или потяните его кусочек на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку.')
 let U={tex:{value:new T.TextureLoader().load(document.images[0].src)},time:{value:0},impact:{value:new T.Vector3(0,0,10)}}
 const weather=sky(scene,U),render=lens(R,cam,scene)
 scene.add(new T.HemisphereLight(0xfffaff,0xa0a2da,1.85))
@@ -337,22 +337,58 @@ function pickSheep(x,y){
   }
   return nearest
 }
+function offerButterfly(a,x,y){
+  const point=new T.Vector3()
+  let best=Infinity,target=null
+  for(const h of herd){
+    if(h.walk||t-h.born<.45)continue
+    // Include the head as well as the nose. Hold the selection as the sheep
+    // lifts its face from the grass and moves away from the original touch.
+    h.nose.getWorldPosition(point)
+    const nose=Math.hypot(x-point.x,H-y-point.y)
+    h.head.getWorldPosition(point)
+    const head=Math.hypot(x-point.x,H-y-point.y)
+    const d=Math.min(nose,head)/Math.max(56,h.size*.94)
+    if(d<1&&d<best){target=h;best=d}
+  }
+  if(!target&&a.target&&Math.hypot(x-a.lockX,y-a.lockY)<Math.max(78,a.target.size*1.45))target=a.target
+  if(target&&target!==a.target){
+    a.lockX=x
+    a.lockY=y
+    meadow.halt(target)
+    target.react()
+  }
+  a.target=target
+}
 function take(x,y){
   if(active)return
+  const fly=wind.grab(x,y)
+  if(fly){
+    const owner=herd.find(h=>h.visit?.insect===fly.j)
+    if(owner)meadow.halt(owner)
+    active={fly,x,y,start:t}
+    return
+  }
   const lamb=pickSheep(x,y)
   if(lamb){
     meadow.halt(lamb)
     lamb.react()
     active={lamb,x,y,sx:x,sy:y,start:t,home:lamb.root.position.clone(),lifted:false,travel:0}
   }else if(overCloud(x,y)){
-    active={x,y,sx:x,sy:y,start:t}
-    burst(x,y,15,25)
-    puff.visible=true
+    active={cloud:true,x,y,sx:x,sy:y,start:t,travel:0}
   }
 }
 function move(x,y){
   if(!active||active.drop!=null)return
   const a=active
+  if(a.fly)offerButterfly(a,x,y)
+  if(a.cloud){
+    a.travel+=Math.hypot(x-a.x,y-a.y)
+    if(a.detached==null&&y>665&&y-a.sy>110){
+      a.detached=t
+      burst(x,y,12,23)
+    }
+  }
   if(a.lamb&&!a.lifted){
     const radius=Math.max(48,a.lamb.size)
     const dx=x-a.sx,dy=y-a.sy,distance=Math.hypot(dx,dy)
@@ -370,6 +406,13 @@ function move(x,y){
 function drop(cancel=false){
   const a=active
   if(!a||a.drop!=null)return
+  if(a.fly){
+    if(!cancel&&a.target){
+      meadow.perch(a.target,a.fly.j,a.fly.insect.position.clone())
+    }
+    active=null
+    return
+  }
   if(a.lamb){
     if(!a.lifted){active=null;return}
     a.merge=!cancel&&overCloud(a.x,a.y)
@@ -377,7 +420,10 @@ function drop(cancel=false){
     if(a.merge)burst(a.x,a.y,24,34)
     return
   }
-  if(cancel){active=null;puff.visible=false;return}
+  if(cancel||(a.detached==null&&(a.travel>20||t-a.start>.32))||a.y<665&&a.detached!=null){
+    active=null;puff.visible=false;return
+  }
+  if(a.detached==null)a.detached=t
   const {x,y}=a,auto=y<980
   const target=meadow.landing(Math.max(96,Math.min(845,x)),auto?1460:Math.min(1510,Math.max(1060+x*.17,y+82)))
   if(!target){
@@ -445,21 +491,22 @@ function draw(now){
 t=now;U.time.value=t
 const dt=lastTime===null?0:Math.min(.25,Math.max(0,t-lastTime))
 lastTime=t
-meadow.tick(dt,t,active?.lamb,removeSheep)
+meadow.tick(dt,t,active?.lamb??active?.target,removeSheep,!!active?.fly)
 let a=active
 weather.halo.visible=false
 if(a?.lamb)returnToSky(a)
-else if(a){
+else if(a?.cloud&&a.detached!=null){
+puff.visible=true
 let {x,y,start,sx,sy}=a,k=a.drop!=null?smooth((t-a.drop)/a.duration):0
 if(a.drop!=null){x+=(a.tx-x)*k;y+=(a.ty-a.size*.72-y)*k}
 let size
 weather.halo.visible=true
 puff.position.set(x,H-y,760);puff.rotation.y=t*1.7
-puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-start)*6))
+puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-a.detached)*7))
 let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=a.size;meadow.release();sheep(x,a.ty,size,x>500?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
-animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active);herd.forEach(h=>h.update());wind(t,meadow.time,herd.find(h=>h.visit));render()}
+animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());wind.step(t,meadow.time,herd,active);render()}
 if(location.hash=="#film")window.frame=n=>{t=n/30;if(n>=32&&n<33.25)take(410,470);if(n>=32&&n<=96){let u=smooth((n-32)/64);move(410+110*Math.sin(6*u)+20*u,470+905*u)}if(n>=96&&n<97.25)drop()
 if(n>=187.5&&n<188.75)take(herd.at(-1).pos.x,herd.at(-1).pos.y)
 if(n>=187.5&&n<=255){

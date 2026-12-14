@@ -40,7 +40,17 @@ for(let j=0;j<2;j++){
   scene.add(insect)
   butterflies.push({insect,wings,j})
 }
-return (t,clock,runner)=>{
+function grab(x,y){
+  let best=50,picked=null
+  for(const fly of butterflies){
+    const p=fly.insect.position
+    const d=Math.hypot(x-p.x,1672-y-p.y)
+    if(d<best){best=d;picked=fly}
+  }
+  return picked
+}
+function step(t,clock,herd,drag){
+
   for(let {p,x,y,s} of dust){
     p.position.set((x+t*s+14*Math.sin(t+x))%1040-40,y+20*Math.sin(t*1.7+x)+10*Math.sin(t*3+y),510)
     p.material.opacity=(.5+.45*Math.sin(t*2.5+s))*.85
@@ -49,8 +59,26 @@ return (t,clock,runner)=>{
     const {insect:o,wings,j}=fly
     const k=t*.84+j*4
     const home=new T.Vector3((j?760:139)+Math.sin(k)*114+45*Math.cos(k*3),588-165*j+82*Math.sin(k*1.6)+Math.sin(t*5)*12,530)
-    let bank=Math.cos(k*1.6)*.62-.15,scale=j?1.14:1.02,rest=0
-    if(runner?.visit?.insect===j){
+    let bank=Math.cos(k*1.6)*.62-.15,scale=j?1.38:1.28,rest=0
+    const runner=herd.find(h=>h.visit?.insect===j)
+    if(drag?.fly===fly){
+      fly.launch=null
+      const caught=smooth((t-drag.start)/.13)
+      home.set(drag.x,1672-drag.y+52*caught,960)
+      scale+=caught*.92
+      bank=-.16+.22*Math.sin(6*t)
+      if(drag.target){
+        const h=drag.target
+        const aim=h.nose.getWorldPosition(new T.Vector3())
+        aim.y+=.12*h.size
+        aim.z=960
+        home.lerp(aim,.92)
+        scale=1.38
+        rest=.64
+      }
+      fly.seen=clock
+      fly.last=home.clone()
+    }else if(runner){
       const {start,dir,land,sneeze}=runner.visit
       const {size,nose}=runner
       const cruise=home.clone()
@@ -66,7 +94,11 @@ return (t,clock,runner)=>{
       lead.y+=size*(.37+.31*Math.cos(12*elapsed))
       lead.lerp(anchor,settle)
       lead.y+=size*.46*Math.sin(Math.PI*settle)
-      home.lerp(lead,approach)
+      if(runner.visit.from){
+        const landProgress=smooth(elapsed/(land-start))
+        home.copy(runner.visit.from).lerp(anchor,landProgress)
+        home.y+=18*Math.sin(Math.PI*landProgress)
+      }else home.lerp(lead,approach)
       rest=settle
       bank=bank*(1-approach)+approach*(-dir*.34+.33*Math.sin(elapsed*9)*(1-rest))
       scale+=(Math.max(1.19,size*.022)-scale)*approach
@@ -96,4 +128,6 @@ return (t,clock,runner)=>{
     const fold=(.61+.57*Math.sin(33*t+j*6))*(1-rest)+(.84+.25*Math.cos(9*t))*rest
     wings.forEach((w,i)=>w.rotation.y=(i?1:-1)*fold)
   }
-}}
+}
+return {step,grab,butterflies}
+}

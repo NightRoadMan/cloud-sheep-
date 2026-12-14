@@ -1,3 +1,4 @@
+import {vapor} from './vapor.js'
 import * as T from 'three'
 export function sky(scene,U){
 let bg=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:U,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,.99,1.);}',fragmentShader:`
@@ -24,33 +25,33 @@ function cloud(x,y,w,h,i,z,opacity=1,tint=0xffffff){
 let s=new T.Sprite(new T.SpriteMaterial({map:tex[i],color:tint,opacity,transparent:true,depthWrite:false}))
 s.position.set(x,1672-y,z);s.scale.set(w,h,1)
 scene.add(s);return s}
+const gas=vapor(scene,tex,cloud,U.time)
 for(let [i,[x,y,w,h,c]] of [
 [460,495,890,320,0],[220,447,408,320,2],[704,444,450,338,1],[375,361,540,438,1],[551,343,516,527,0],
 [332,462,408,340,3],[610,446,418,331,2],[462,428,426,407,1],[188,511,280,160,2],[703,513,302,188,3]
 ].entries()){
-let s=cloud(x,y,w,h,c,-850+i,i>4?.76:1,i>4?0xebe9fb:0xffffff)
+let s=gas.bank(x,y,w,h,c,i)
 cores.push({x,y,w,h,s,i})}
 for(let i=0;i<5;i++){
 let w=160+((i*57)%170)
 let s=cloud(0,0,w,w*(.19+.09*(i%3)),i%4,-1250+i,.43+i%3*.12)
 clouds.push({s,i,w})}
 let halo=cloud(0,0,1,1,2,745)
-return {halo,cores,step(t,active){
+return {halo,cores,step(t,active,dt){
+gas.stir(t,active,dt)
 for(let {s,i,w} of clouds){
  s.position.x=((i*523+t*(9+i%4*4))%1370)-205
  s.position.y=930+Math.sin(i*9)*51+Math.sin(i+t*.71)*8
  s.scale.x=w*(1+.1*Math.sin(t*.77+i))}
-let pull=active&&!active.lamb?Math.min(1,(t-active.start)*7)*Math.exp(-Math.hypot(active.x-active.sx,active.y-active.sy)/190):0
 for(let {s,x,y,w,h,i} of cores){
- let m=pull?Math.exp(-Math.hypot(active.sx-x,active.sy-y)/180)*pull:0
- s.position.x=x+Math.sin(t*.42)*45+Math.sin(t*.76+i*3)*14+(m?(active.x-active.sx)*m:0)
- s.position.y=1672-y+Math.sin(t*.6+i*2)*11-(m?(active.y-active.sy+35)*m:0)
- s.scale.set(w*(1+.062*Math.sin(t*.67+i)-m*.13),h*(1+.067*Math.cos(t*.86+i)+m*.135),1)
+ s.position.x=x+Math.sin(t*.42)*45+Math.sin(t*.76+i*3)*14
+ s.position.y=1672-y+Math.sin(t*.6+i*2)*11
+ s.scale.set(w*(1+.064*Math.sin(t*.67+i)),h*(1+.077*Math.cos(t*.86+i)),1)
  if(active?.merge){
    const pulse=Math.sin(Math.PI*Math.min(1,(t-active.drop)/.69))
    s.scale.multiplyScalar(1+.17*pulse*Math.exp(-Math.hypot(x-active.x,y-active.y)/260))
  }
- s.material.rotation=.055*Math.sin(t*.54+i)
+ s.rotation.z=.055*Math.sin(t*.54+i)
 }
 }}
 }
