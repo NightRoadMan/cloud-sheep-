@@ -208,3 +208,19 @@ assert.ok(wide.size>125)
 assert.ok(distant.baseSize<wide.size)
 slope.resize(941)
 assert.ok(distant.size>80)
+
+// A moving neighbour reserves the corridor into the foreground. The
+// dragged sheep must still fit in front, clear of that entire corridor.
+const crowded=[]
+const row=pasture(crowded)
+for(const [x,y,size] of [[297,1093,34],[151,1316,82],[685,1420,92],[449,1213,47]]){
+  crowded.push({...row.create(x,y,size,.4,-50),size,born:-50})
+}
+const [heldBack,walker,front]=crowded
+walker.route={to:{x:282,y:1259,size:85}}
+const gap=row.placement(heldBack,360,1432,true)
+assert.ok(gap&&gap.y>1300&&gap.size>80)
+assert.ok(clear(gap,gap,walker.pos,walker.route.to))
+assert.ok(clear(gap,gap,front.pos,front.pos))
+row.settle(heldBack,gap)
+assert.equal(heldBack.size,gap.size)

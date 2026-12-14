@@ -117,10 +117,12 @@ export function pasture(herd,random=Math.random){
   function placement(h,x,y,commit=false){
     const targetX=Math.max(59,Math.min(width-59,x))
     const foot=Math.max(horizon(targetX)+16,Math.min(1520,y+projected(h,targetX,y)))
-    for(const [factor,count] of [[1,430],[.92,530],[.84,700],[1,2450]]){
+    // Clamp samples to the front row. Near the bottom edge, a free strip
+    // between two paths can be narrower than a step of the spiral.
+    for(const [factor,count] of [[1,430],[.92,530],[.84,700],[.76,850],[.69,1000],[.88,2450]]){
       for(let i=0;i<count;i++){
         const a=i*2.399963,r=14*Math.sqrt(i)
-        const px=targetX+r*Math.cos(a),py=foot+r*.46*Math.sin(a)
+        const px=targetX+r*Math.cos(a),py=Math.min(1520,foot+r*.46*Math.sin(a))
         const size=sizeAt(px,py)*h.stature*factor
         const p=point(px,py-size,size)
         if(!inside(p)||!free(p,p,h))continue

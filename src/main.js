@@ -647,7 +647,9 @@ function carrySheep(a,dt){
   let x,y,scale
   if(!released){
     const lift=smooth((t-a.liftAt)/.15)
-    a.scale+=(heldSize(a)-a.scale)*(1-Math.exp(-dt*21))
+    const desired=heldSize(a)
+    const settled=preview?mix(desired,preview.size,.74):desired
+    a.scale+=(settled-a.scale)*(1-Math.exp(-dt*21))
     scale=a.scale
     x=mix(lamb.pos.x,a.x,lift)
     y=mix(lamb.pos.y,Math.min(a.y,1520-scale)-.34*scale,lift)
