@@ -4,7 +4,7 @@ import {breeze} from './breeze'
 import {sky} from './sky'
 import {field,lens} from './field'
 import * as T from 'three'
-import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import {model,coat} from './lamb.js'
 const W=941,H=1672,R=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true}),canvas=R.domElement
 document.body.append(canvas)
 const audio=soundControls(canvas)
@@ -21,44 +21,8 @@ function light(c,i,x,y,z){let l=new T.DirectionalLight(c,i);l.position.set(x,y,z
 light(0xffe5ba,2.25,-4,5,1);light(0xfffadc,3,-2,3,-4);light(0xb6cdff,.6,3,2,1)
 let seed=39;function rand(){return (seed=seed*16807%2147483647)/2147483647}
 function group(p){let g=new T.Group;p.add(g);return g}
-let sphere=new T.SphereGeometry(1,12,9),mats={}
-function ball(p,c,x,y,z,w,h=w,d=w,geo=sphere){
-let m=new T.Mesh(geo,mats[c]??=new T.MeshStandardMaterial({color:c,roughness:.84}));p.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);return m}
 field(scene,U,rand)
 seed=48
-// Curled fleece with broad soft ridges and a fine halo of short fibres.
-function fleeceGeo(n){
-let g=new T.SphereGeometry(1,n,n/2),p=g.attributes.position,v=new T.Vector3()
-for(let i=0;i<p.count;i++){
-v.fromBufferAttribute(p,i)
-let {x,y,z}=v,f=Math.sin(x*11+z*3)*Math.cos(y*10+z*6)+Math.cos(z*13-y*4)*Math.sin(x*6+y*9)
-let b=Math.cos(28*x-15*y)*Math.cos(24*y+9*z)*Math.sin(21*z+15*x)
-v.multiplyScalar(1+.054*f+.016*b+.009*Math.sin(x*51+y*27)*Math.cos(z*55-y*21))
-p.setXYZ(i,v.x,v.y,v.z)}
-g.computeVertexNormals()
-let norm=g.attributes.normal
-for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).normalize().lerp(new T.Vector3().fromBufferAttribute(norm,i),.56).normalize();norm.setXYZ(i,v.x,v.y,v.z)}
-return g}
-let wool=fleeceGeo(116),small=fleeceGeo(48),cream=0xfff5e6,dark=0x543746
-function coat(parent,w,h,d,large=true){
-let m=ball(parent,cream,0,0,0,w,h,d,large?wool:small)
-m.material.onBeforeCompile=s=>{
-s.vertexShader='varying vec3 local;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocal=position;')
-s.fragmentShader='varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-float grain=fract(sin(dot(floor(local*133.),vec3(2.3,63.1,8.63)))*6352.);
-float fiber=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
-float shade=1.-smoothstep(-.93,.5,local.y);
-outgoingLight*=mix(vec3(1.08,1.04,1.),vec3(.68,.69,.87),shade)*(.9+.14*grain);
-outgoingLight+=fiber*vec3(.31,.205,.15)+vec3(.065,.039,.031);
-#include <opaque_fragment>`)}
-if(large){
-let g=new T.BufferGeometry(),v=[],p=wool.attributes.position
-for(let i=0;i<3800;i++){
-let j=117+Math.floor(rand()*(p.count-234)),a=new T.Vector3().fromBufferAttribute(p,j),b=a.clone().multiplyScalar(1.014+rand()*.038)
-v.push(...a.toArray(),b.x+rand()*.02,b.y+.01,b.z)}
-g.setAttribute('position',new T.Float32BufferAttribute(v,3))
-m.add(new T.LineSegments(g,new T.LineBasicMaterial({color:0xffefdf,transparent:true,opacity:.12,depthWrite:false})))}
-return m}
 let pad=document.createElement('canvas');pad.width=pad.height=128;let ctx=pad.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64)
 for(let [n,a] of [[0,1],[.45,.65],[1,0]])grad.addColorStop(n,'rgba(255,255,255,'+a+')')
 ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
@@ -97,56 +61,11 @@ function animateHearts(){
   }
 }
 function sheep(x,y,size,angle,born=-50){
-let root=group(scene),body=group(root),head=group(body),legs=[],eyes=[],pupils=[],ears=[],brows=[]
+let root=group(scene),body=group(root),head=group(body)
 root.position.set(x,H-y,y-1100);root.scale.setScalar(size)
 let shadow=glow(root,0x152204,3.68,.72,.75);shadow.position.set(.23,.015,-1.1)
 let contact=glow(root,0x132305,2,.4,.8);contact.position.set(0,0,-.51)
-let fleece=coat(body,.92,.85,1.07,size>58)
-let tail=coat(body,.235,.225,.24,false);tail.position.set(0,.09,-1.02)
-for(let side of [-1,1]){
-for(let j of [-1,1]){
-let leg=group(body);leg.position.set(j*.37,-.51,side*.41)
-ball(leg,dark,0,-.24,0,.109,.332,.108)
-ball(leg,0x352433,0,-.465,.02,.115,.12,.136)
-legs.push(leg)}
-let ear=group(head);ear.position.set(side*.292,.12,.015);ears.push(ear)
-ball(ear,dark,side*.216,0,0,.29,.132,.11)
-ball(ear,0xe28e83,side*.241,-.005,.043,.214,.092,.085)
-let eye=group(head);eye.position.set(.181*side,.042,.332);eye.rotation.y=.32*side;eyes.push(eye)
-ball(eye,0x321d2d,0,.008,0,.126,.161,.083)
-ball(eye,0xfff4dc,0,0,.013,.12,.149,.079)
-const pupil=group(eye);pupils.push(pupil)
-let iris=ball(pupil,0x854322,-.014*side,-.002,.058,.101,.126,.065)
-ball(pupil,0x190f22,-.017*side,.005,.077,.088,.111,.065)
-ball(pupil,0xffffff,-.048,.056,.139,.033)
-ball(pupil,0xffecd1,.022,-.047,.136,.013)
-let brow=ball(head,0x311f27,side*.2,.226,.297,.084,.025,.034);brows.push(brow)
-ball(head,0xb66056,.268*side,-.109,.29,.068,.032,.035)
-}
-ball(head,dark,0,0,0,.438,.453,.396,new T.SphereGeometry(1,24,18))
-ball(head,0xba7867,0,-.198,.284,.288,.189,.211)
-const nose=ball(head,0x38202a,0,-.148,.487,.081,.046,.039)
-const mouth=new T.CatmullRomCurve3([[-.101,-.246,.474],[0,-.284,.476],[.101,-.246,.474]].map(a=>new T.Vector3(...a)))
-const sprigs=group(head)
-sprigs.position.set(-.06,-.277,.487)
-for(const side of [-1,1]){
-  const leaf=ball(sprigs,side>0?0x9fcc35:0x599a24,side*.116,.006,.012,.134,.023,.012)
-  leaf.rotation.z=.12+side*.21
-}
-const smile=ball(head,0x482531,0,0,0,1,1,1,new T.TubeGeometry(mouth,10,.012,5))
-const giggle=group(head)
-giggle.position.set(0,-.274,.476)
-ball(giggle,0x481a2b,0,0,0,.12,.078,.024)
-ball(giggle,0xff8591,0,-.035,.018,.077,.029,.012)
-const lids=eyes.map(eye=>{
-  const arc=new T.CatmullRomCurve3([[-.093,-.02,0],[0,.036,.018],[.093,-.02,0]].map(a=>new T.Vector3(...a)))
-  const lid=ball(head,0x261122,0,0,0,1,1,1,new T.TubeGeometry(arc,10,.021,6))
-  lid.position.copy(eye.position);lid.position.z+=.055
-  lid.rotation.y=eye.rotation.y
-  return lid
-})
-for(let i=-1;i<=1;i++){
-let lock=coat(head,.205,i?.16:.195,.206,false);lock.position.set(.203*i,.366-Math.abs(i)*.022,.121+(.1*i))}
+const {legs,eyes,ears,lids,pupils,fleece,tail,nose,smile,giggle,sprigs}=model(body,head,size>52)
 let phase=rand()*6.28,curious=-10,hero=born>=0
 herd.push({...meadow.create(x,y,size,angle,born),root,body,head,nose,size,born,walk:null,tickled:-10,voiceUntil:-10,lastHearts:-10,
 tickle(){
@@ -159,7 +78,7 @@ tickle(){
 if(!this.flight){
   root.position.set(this.pos.x,H-this.pos.y-size,this.pos.y+size-1100)
 }
-nose.scale.set(.081,.046,.039)
+nose.scale.set(.148,.108,.064)
 giggle.scale.set(1,1,1)
 pupils.forEach(p=>p.position.set(0,0,0))
 angle=this.angle
@@ -167,24 +86,24 @@ let age=t-born,f=smooth(age/.42),jump=Math.sin(Math.PI*smooth((age-.08)/.71)),q=
 let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0,this.leap?smooth((meadow.time-this.leap.start)/.19):active?.lamb===this?1:0)
 let graze=this.grazing*(1-look)*(.97+.03*Math.sin(5*q))
 let chew=Math.sin(13*t+phase)
-body.position.y=.71+.31*f+jump*.57+.016*Math.sin(3*q)
+body.position.y=.72+.596*f+jump*.57+.016*Math.sin(3*q)
 body.scale.y=1-.27*Math.sin(f*Math.PI)+jump*.12-.077*Math.exp(-Math.pow((age-.81)*16,2))
 body.rotation.y=angle+.09*Math.sin(q)
-head.position.set(.06*Math.sin(3*q)*graze,.246-.908*graze+.045*chew*graze,1.085+.108*graze)
-giggle.position.y=-.274-.02*chew*graze
-smile.position.y=graze*.017*chew
+head.position.set(.06*Math.sin(3*q)*graze,.304-.876*graze+.045*chew*graze,.937+.22*graze)
+giggle.position.y=-.46
+smile.position.y=graze*.008*chew
 const bite=graze*(.5+.5*Math.sin(q*3.8))
 sprigs.visible=bite>.16
 sprigs.scale.setScalar(bite)
-sprigs.position.y=-.277+smile.position.y
+sprigs.position.y=-.46+smile.position.y
 sprigs.rotation.z=.23*chew
-head.rotation.set(.045+.96*graze-.09*look+.036*chew*graze,-angle*.43*look+.24*Math.cos(q),.112*Math.sin(q*2)+look*.16)
-head.scale.setScalar(.001+f*(1.16+.09*look)+jump*.06)
+head.rotation.set(.045+.96*graze-.09*look+.036*chew*graze,-angle*(.25+.23*look)*(1-graze)+.17*Math.cos(q),.112*Math.sin(q*2)+look*.16)
+head.scale.setScalar(.001+f*(1+.025*look)+jump*.033)
 tail.rotation.x=Math.sin(t*6+phase)*.46
 legs.forEach((l,i)=>{l.scale.y=f;l.rotation.x=(i<2?1:-1)*jump*.72;l.rotation.z=(i%2?1:-1)*jump*.48})
 eyes.forEach(e=>e.scale.y=1-.965*Math.pow(Math.max(0,Math.cos(2*q)),158))
-ears.forEach((e,i)=>{e.rotation.z=(i?1:-1)*(-.38+.088*Math.sin(4*q)+jump*.81+.27*look+.155*Math.sin(16*t)*Math.pow(Math.sin(q),8));brows[i].rotation.z=(i?1:-1)*(-.12+Math.sin(q*2)*.18)})
-fleece.scale.x=.77+.15*f+.08*Math.sin(f*3.14);shadow.material.opacity=.78-jump*.43
+ears.forEach((e,i)=>{e.rotation.z=(i?1:-1)*(-.535+.068*Math.sin(4*q)+jump*.81+.034*look+.155*Math.sin(16*t)*Math.pow(Math.sin(q),8))})
+fleece.scale.x=.80+.20*f+.08*Math.sin(f*3.14);shadow.material.opacity=.78-jump*.43
 const {flight,fold}=this
 shadow.visible=contact.visible=flight===0
 if(flight){
@@ -195,7 +114,7 @@ if(flight){
   })
   head.scale.multiplyScalar(1-fold)
   head.position.multiplyScalar(1-fold)
-  tail.scale.setScalar(.23*(1-fold))
+  tail.scale.setScalar(.16*(1-fold))
 }else body.rotation.z=0
 const laugh=(1-smooth((t-this.tickled-.46)/.51))*(1-flight)
 const beat=Math.sin(24*t+phase)
@@ -246,7 +165,7 @@ if(this.leap){
   head.rotation.z-=twist*.23*air
   ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*air*(.44+.48*Math.cos(u*3*Math.PI)))
   legs.forEach((leg,i)=>{
-    leg.rotation.x+=air*(i<2?-1:1)*(.88+.32*Math.cos(2*Math.PI*u))
+    leg.rotation.x+=air*(i<2?1:-1)*(.6-.21*Math.cos(2*Math.PI*u))
     leg.rotation.z+=air*(i%2?1:-1)*.58
   })
   shadow.material.opacity-=air*.52
@@ -271,8 +190,8 @@ if(this.visit){
   head.rotation.z+=dir*(.16*perch+.32*wobble)
   head.position.y+=.15*inhale-.23*snap
   head.position.z+=.12*snap
-  nose.scale.set(.081,.046,.039).multiplyScalar(1+perch*(.16*Math.sin(35*t)+.34*inhale))
-  pupils.forEach((p,i)=>p.position.set((i?-1:1)*.035*perch,-.047*perch+.026*watch,0))
+  nose.scale.set(.148,.108,.064).multiplyScalar(1+perch*(.16*Math.sin(35*t)+.34*inhale))
+  pupils.forEach((p,i)=>p.position.set((i?-1:1)*.013*perch,-.013*perch+.006*watch,0))
   body.position.y+=.32*bounce+.12*inhale+.14*gallop*Math.abs(Math.sin(this.step))
   body.scale.y+=.1*inhale-.14*snap
   body.rotation.z-=dir*(.115*snap+.08*wobble)
@@ -304,10 +223,7 @@ if(this.visit){
 function removeSheep(lamb){
   herd.splice(herd.indexOf(lamb),1)
   scene.remove(lamb.root)
-  lamb.root.traverse(m=>{
-    if(m.isSprite||m.isLineSegments)m.material.dispose()
-    if(m.isLineSegments||m.geometry?.type==='TubeGeometry')m.geometry.dispose()
-  })
+  lamb.root.traverse(m=>{if(m.isSprite)m.material.dispose()})
 }
 function smooth(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
 ;[[95,1042,24,1.8],[297,1093,34,-1],[627,1141,27,2.7],[811,1178,34,-1.2],[449,1213,47,1.12],[151,1316,82,.76],[685,1420,92,-.86]].forEach(a=>sheep(...a))
