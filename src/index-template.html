@@ -83,8 +83,13 @@ button svg{pointer-events:none}
 button:active{transform:scale(.92)}
 button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on{display:none}
 #time,#tilt{right:auto;left:max(16px,calc(50vw - 32dvh + 16px))}
-#tilt{top:calc(env(safe-area-inset-top,0px) + 66px)}
-#tilt[aria-pressed=true]{background:#f9fcffed;color:#126abb}
+#tilt,#music{top:calc(env(safe-area-inset-top,0px) + 66px)}
+#tilt[aria-pressed=true],#music[aria-pressed=true]{background:#f9fcffed;color:#126abb}
+#music[aria-pressed=true]{box-shadow:0 0 14px #fffbc496}
+@media (prefers-reduced-motion:no-preference){
+  #music[aria-pressed=true] svg{animation:groove .80537s ease-in-out infinite}
+  @keyframes groove{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg) scale(1.09)}}
+}
 #tilt[data-denied=true]{background:#8c304bb0}
 #time svg{display:none}
 #time[data-phase="0"] .sun,#time[data-phase="1"] .set,#time[data-phase="2"] .moon,#time[data-phase="3"] .set{display:block}
@@ -93,7 +98,7 @@ button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on
 @media(min-aspect-ratio:16/25){
   canvas{width:100vw;height:100dvh;aspect-ratio:auto}
   #time,#tilt{left:calc(env(safe-area-inset-left,0px) + 16px)}
-  #sound{right:calc(env(safe-area-inset-right,0px) + 16px)}
+  #sound,#music{right:calc(env(safe-area-inset-right,0px) + 16px)}
 }
 #wheat{
   top:auto;right:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));
@@ -133,6 +138,14 @@ button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on
 <path class="on" d="M15.6 8.5a5 5 0 0 1 0 7M18.6 5.6a9 9 0 0 1 0 12.8"/>
 <path class="off" d="m16 10 5 5m0-5-5 5"/>
 </svg></button>
+<button id="music" type="button" aria-label="Включить музыку и танцы" aria-pressed="false">
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+  <path d="M8 17V6l12-3v11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M8 6 20 3v3L8 9z"/>
+  <ellipse cx="5.5" cy="17.7" rx="3.65" ry="2.85" transform="rotate(-20 5.5 17.7)"/>
+  <ellipse cx="17.5" cy="14.7" rx="3.65" ry="2.85" transform="rotate(-20 17.5 14.7)"/>
+</svg>
+</button>
 <button id="wheat" type="button" aria-label="Перетащите колосок на бодрствующую овечку" title="Перетащите колосок на овечку">
 <svg viewBox="0 0 48 48" aria-hidden="true" width="40" height="40">
 <defs>

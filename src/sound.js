@@ -1,4 +1,5 @@
 import baa from './baa.js'
+import {musicPlayer} from './music.mjs'
 
 const between=(a,b)=>a+Math.random()*(b-a)
 const tau=2*Math.PI
@@ -218,8 +219,10 @@ export function meadowAudio(ctx){
 
 export function soundControls(canvas){
   const button=document.querySelector('#sound')
+  const music=document.getElementById('music')
   const Audio=window.AudioContext||window.webkitAudioContext
-  if(!Audio){button.hidden=true;return {bleat(){},inhale(){},sneeze(){}}}
+  if(!Audio){button.hidden=music.hidden=true;return {beat:()=>null,bleat(){},inhale(){},sneeze(){}}}
+  let player,playing=false
   let ctx,mix,muted=false,nextSong=0,dark=false,lastWet=-1
   try{muted=localStorage.getItem('meadow-muted')==='yes'}catch{}
   function update(){
@@ -227,10 +230,13 @@ export function soundControls(canvas){
     button.setAttribute('aria-pressed',String(on))
     button.title=on?'Выключить звук':'Включить звук'
     button.setAttribute('aria-label',button.title)
+    music.setAttribute('aria-pressed',String(playing))
+    music.title=playing?'Выключить музыку и танцы':'Включить музыку и танцы'
+    music.setAttribute('aria-label',music.title)
   }
   function schedule(){
     if(!ctx||ctx.state!=='running'||muted||document.hidden)return
-    if(!dark&&ctx.currentTime>=nextSong){
+    if(!dark&&!playing&&ctx.currentTime>=nextSong){
       mix.bird(ctx.currentTime+.32)
       nextSong=ctx.currentTime+between(1.85,4.7)
     }
@@ -255,11 +261,24 @@ export function soundControls(canvas){
     }
     update()
   }
-  button.onclick=()=>{
-    muted=!!ctx&&ctx.state==='running'&&!muted
+  function mute(value){
+    muted=value
     try{localStorage.setItem('meadow-muted',muted?'yes':'no')}catch{}
-    if(muted)stop()
-    else start()
+    if(muted){
+      if(playing)player.stop()
+      playing=false
+      stop()
+    }else start()
+  }
+  button.onclick=()=>mute(!!ctx&&ctx.state==='running'&&!muted)
+  music.onclick=()=>{
+    playing=!playing
+    if(playing){
+      mute(false)
+      player??=musicPlayer(ctx,mix.master)
+      player.play()
+    }else player.stop()
+    update()
   }
   for(const ev of ['pointerdown','pointerup','touchend','click']){
     canvas.addEventListener(ev,()=>{if(!ctx||ctx.state!=='running')start()},{passive:true})
@@ -273,7 +292,7 @@ export function soundControls(canvas){
   const play=name=>(x,size)=>{
     if(mix&&!muted&&!document.hidden)return mix[name](x,size)
   }
-  return {weather(wet,night){
+  return {beat:()=>playing?player.beat():null,weather(wet,night){
     dark=night>.45||wet>.34
     if(mix&&Math.abs(lastWet-wet)>.014){
       mix.rain.gain.setTargetAtTime(wet*.41,ctx.currentTime,.1)

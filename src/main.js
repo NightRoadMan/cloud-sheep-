@@ -1,6 +1,7 @@
 import {earOfWheat,feedControls} from './wheat.js'
 import {canEat,pasture} from './pasture.mjs'
 import {soundControls} from "./sound.js"
+import {dance,notes} from './dance.js'
 import {breeze} from './breeze'
 import {sky} from './sky'
 import {field,lens} from './field'
@@ -15,7 +16,7 @@ game.append(canvas)
 const audio=soundControls(canvas)
 // Some mobile browsers suppress the first synthetic click after a drag.
 // Handle the touch directly, leaving mouse and keyboard clicks intact.
-for(const button of document.querySelectorAll('#sound,#tilt,#time')){
+for(const button of document.querySelectorAll('#sound,#music,#tilt,#time')){
   button.addEventListener('touchend',e=>{
     if(!e.cancelable||e.touches.length)return
     const {clientX,clientY}=e.changedTouches[0]
@@ -49,6 +50,8 @@ ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
 let soft=new T.CanvasTexture(pad)
 function glow(p,c,w,h,o){let m=new T.Sprite(new T.SpriteMaterial({map:soft,color:c,transparent:true,opacity:o,depthWrite:false}));p.add(m);m.scale.set(w,h,1);return m}
 let herd=[],t=0,impactAt=-12
+const danceNotes=notes(scene)
+let beat=0,danceMix=0
 let motionSeed=177
 const meadow=pasture(herd,()=> (motionSeed=motionSeed*16807%2147483647)/2147483647)
 let lastTime=null
@@ -86,6 +89,7 @@ root.position.set(x,H-y,y-1100);root.scale.setScalar(size)
 let shadow=glow(root,0x152204,3.68,.72,.75);shadow.position.set(.23,.015,-1.1)
 let contact=glow(root,0x132305,2,.4,.8);contact.position.set(0,0,-.51)
 const {legs,eyes,ears,lids,pupils,fleece,tail,nose,smile,giggle,sprigs}=model(body,head,size>52)
+const danceParts={legs,ears,shadow,contact,eyes,lids,smile,giggle}
 const snack=earOfWheat(head)
 let phase=rand()*6.28,curious=-10,hero=born>=0
 herd.push({...meadow.create(x,y,size,angle,born,baby),landed:-10,root,body,head,nose,size,born,walk:null,fed:-10,tickled:-10,voiceUntil:-10,lastHearts:-10,
@@ -145,7 +149,7 @@ if(flight){
   tail.scale.setScalar(.16*(1-fold))
 }else body.rotation.z=0
 const laugh=(1-smooth((t-this.tickled-.46)/.51))*(1-flight)
-const beat=Math.sin(24*t+phase)
+const laughBeat=Math.sin(24*t+phase)
 const hop=laugh*Math.pow(.5+.5*Math.sin(15*t+phase),2)
 const closed=laugh>.38||(!!this.leap&&meadow.time-this.leap.start>.3&&meadow.time-this.leap.start<.69)
 eyes.forEach(e=>e.visible=!closed)
@@ -155,13 +159,13 @@ smile.visible=!closed&&!calling
 giggle.visible=closed||!!calling
 if(calling)giggle.scale.set(.8,.85*calling,1)
 if(laugh){
-  giggle.scale.y=.84+.19*beat
+  giggle.scale.y=.84+.19*laughBeat
   body.position.y+=hop*.31
-  body.scale.y*=1+(.06*beat-.04)*laugh
-  body.rotation.z+=.105*beat*laugh
-  head.rotation.x-=laugh*(.25+.1*beat)
+  body.scale.y*=1+(.06*laughBeat-.04)*laugh
+  body.rotation.z+=.105*laughBeat*laugh
+  head.rotation.x-=laugh*(.25+.1*laughBeat)
   head.rotation.z+=.17*laugh*Math.sin(17*t+phase)
-  ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*laugh*(.42+.32*beat))
+  ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*laugh*(.42+.32*laughBeat))
   legs.forEach((leg,i)=>leg.rotation.x+=(i<2?-1:1)*hop*.55)
   shadow.material.opacity-=.35*hop
 }
@@ -325,6 +329,10 @@ if(sinceLanding<.43&&!flight){
   body.scale.x*=1+.09*squash
   body.position.y*=1-.17*squash
   ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*.53*squash)
+}
+if(danceMix>0&&!flight&&!friendly&&!this.walk&&!this.leap&&!this.visit){
+  const amount=danceMix*(1-nap)*(1-laugh)*smooth((age-.6)/.46)*smooth(sinceLanding/.4)
+  dance(this,danceParts,beat,amount*((eating||tempted) ? .28 : 1),phase)
 }
 shadow.position.x=.23+.8*(dawn-dusk)
 shadow.position.y=.015+.095*(dusk+dawn)
@@ -707,6 +715,11 @@ t=now;U.time.value=t
 const dt=lastTime===null?0:Math.min(.25,Math.max(0,t-lastTime))
 lastTime=t
 climateSystem.step(dt)
+const playingBeat=audio.beat()
+climateState.dancing=playingBeat!==null
+if(climateState.dancing)beat=playingBeat
+danceMix=T.MathUtils.damp(danceMix,Number(climateState.dancing),9,dt)
+if(!climateState.dancing&&danceMix<.002)danceMix=0
 U.pixel.value=canvas.width/W
 stroke.pressure*=Math.exp(-dt*4.6)
 comb(stroke.x,stroke.y,stroke.r,stroke.pressure,t,climateState.tilt)
@@ -750,7 +763,7 @@ else if(a?.cloud&&a.detached!=null){
 }
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
-animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());nuzzle();wind.step(t,meadow.time,herd,active);render()}
+animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());nuzzle();danceNotes(herd,beat,danceMix);wind.step(t,meadow.time,herd,active);render()}
 function resize(){
   const view=canvas.getBoundingClientRect()
   const next=Math.max(941,Math.round(H*view.width/view.height))

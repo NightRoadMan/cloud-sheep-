@@ -335,19 +335,29 @@ export function pasture(herd,random=Math.random){
     const ready=herd.filter(h=>!h.walk&&awake(h))
     const available=ready.filter(h=>h.sleep<.16)
     depart(ready)
-    if(!night&&!wet){
+    if(world.dancing){
+      // Give the flock time to land before the next automatic activity.
+      nextVisit=Math.max(nextVisit,clock+2.5)
+      nextLeap=Math.max(nextLeap,clock+5)
+      nextHug=Math.max(nextHug,clock+8)
+    }else if(!night&&!wet){
       if(!carrying)invite(available)
       skip(available.filter(h=>!h.visit))
       if(!held&&!carrying)befriend(available,world.onHug)
     }
     for(const h of [...herd]){
       if(held===h||world.partner===h||h.hug)continue
-      if(!h.walk&&awake(h)){
+      if(world.dancing&&!h.walk){
+        // A route can be abandoned in place: its whole path was reserved.
+        // Let a jump or a butterfly already on a nose finish naturally.
+        if(h.route)halt(h)
+        h.next=clock+1.4+h.size*.009
+      }else if(!h.walk&&awake(h)){
         if(wet&&h.hideUntil<clock)shelter(h)
         else if(!night&&!wet&&h.sleep<.1)shy(h,world.flies)
       }
       const nap=h.trait==='sleepy'&&clock%16>9
-      const sleepy=!wet&&!h.walk&&awake(h)&&clock>=h.wakeUntil&&(night||nap)
+      const sleepy=!world.dancing&&!wet&&!h.walk&&awake(h)&&clock>=h.wakeUntil&&(night||nap)
       if(sleepy&&h.route){h.route=null;h.stride=0;h.rest=h.angle*.58}
       h.sleep+=(Number(sleepy)-h.sleep)*(1-Math.exp(-dt*3.8))
       if(h.visit&&clock>=h.visit.sneeze+1.38)h.visit=null
@@ -358,7 +368,7 @@ export function pasture(herd,random=Math.random){
         h.angle+=(h.rest-h.angle)*(1-Math.exp(-dt*3))
         if(!wet&&!night&&!sleepy&&clock>=h.next&&available.includes(h)&&!h.leap&&!h.visit)wander(h)
       }
-      const feeding=now-h.fed>1.55&&!wet&&!sleepy&&h.sleep<.15&&!h.visit&&!h.leap&&!h.route&&clock<h.next-.42
+      const feeding=!world.dancing&&now-h.fed>1.55&&!wet&&!sleepy&&h.sleep<.15&&!h.visit&&!h.leap&&!h.route&&clock<h.next-.42
       h.grazing+=(Number(feeding)-h.grazing)*(1-Math.exp(-dt*5))
     }
   }
