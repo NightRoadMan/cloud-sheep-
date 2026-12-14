@@ -10,7 +10,7 @@ cam.position.z=2000
 function resize(){let k=Math.min(1.12,devicePixelRatio*canvas.clientHeight/H);R.setSize(W*k,H*k,false)}
 onresize=resize;resize()
 document.body.style.setProperty('--pic','url("'+document.images[0].src+'")')
-canvas.setAttribute('aria-label','Потяните кусочек облака на траву или верните овечку в облако')
+canvas.setAttribute('aria-label','Потяните кусочек облака на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку.')
 let U={tex:{value:new T.TextureLoader().load(document.images[0].src)},time:{value:0},impact:{value:new T.Vector3(0,0,10)}}
 const weather=sky(scene,U),render=lens(R,cam,scene)
 scene.add(new T.HemisphereLight(0xfffaff,0xa0a2da,1.85))
@@ -62,6 +62,55 @@ ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
 let soft=new T.CanvasTexture(pad)
 function glow(p,c,w,h,o){let m=new T.Sprite(new T.SpriteMaterial({map:soft,color:c,transparent:true,opacity:o,depthWrite:false}));p.add(m);m.scale.set(w,h,1);return m}
 let herd=[],t=0,impactAt=-12
+const capacity=10
+let nextExit=0
+function manageFlock(){
+  for(const h of [...herd]){
+    if(!h.walk)continue
+    const {origin,dir,start,speed}=h.walk
+    const elapsed=Math.max(0,t-start-.29)
+    const distance=speed*(elapsed-.16*(1-Math.exp(-elapsed/.16)))
+    h.root.position.x=origin+dir*distance
+    if(dir*(h.root.position.x-(dir>0?W:0))>2.3*h.size)removeSheep(h)
+  }
+  const staying=herd.filter(h=>!h.walk)
+  if(staying.length<=capacity||t<nextExit)return
+  const available=staying.filter(h=>active?.lamb!==h&&t-h.born>1.45&&t-h.tickled>1.7)
+  // Prefer older sheep near the viewer so the departure is visible.
+  const h=available.find(h=>h.size>=55)??available[0]
+  if(!h)return
+  const origin=h.root.position.x
+  h.walk={origin,dir:origin<W/2?-1:1,start:t,speed:Math.max(115,h.size*2.65)}
+  nextExit=t+.74
+}
+const heartShape=new T.Shape()
+heartShape.moveTo(0,-.9)
+heartShape.bezierCurveTo(-2, .45,-.65,1.42,0,.53)
+heartShape.bezierCurveTo(.65,1.42,2,.45,0,-.9)
+const heartGeo=new T.ExtrudeGeometry(heartShape,{depth:.12,bevelThickness:.1,bevelSize:.07,bevelSegments:3,curveSegments:12})
+const hearts=[]
+function affection(lamb){
+  const size=Math.max(48,lamb.size)
+  for(let i=0;i<3;i++){
+    const m=new T.Mesh(heartGeo,new T.MeshStandardMaterial({color:[0xff4163,0xff7892,0xff4768][i],roughness:.36,emissive:0x76101a}))
+    scene.add(m)
+    hearts.push({m,i,size,start:t+i*.115,x:lamb.root.position.x,y:lamb.root.position.y+lamb.size*1.94})
+  }
+}
+function animateHearts(){
+  for(let j=hearts.length-1;j>=0;j--){
+    const {m,i,size,start,x,y}=hearts[j],a=(t-start)/1.09
+    if(a>=1){
+      scene.remove(m);m.material.dispose();hearts.splice(j,1);continue
+    }
+    m.visible=a>=0
+    if(!m.visible)continue
+    const side=[-.58,.49,.02][i]
+    m.position.set(x+size*(side*(.5+a)+.14*Math.sin(6*a+2*i)),y+size*(.16+1.42*a),940)
+    m.rotation.set(.18*Math.cos(6*a),.45*Math.sin(7*a+i),-side*.48+.12*Math.sin(8*a))
+    m.scale.setScalar(size*(i===2?.21:.15)*smooth(a/.15)*(1-smooth((a-.61)/.39)))
+  }
+}
 function sheep(x,y,size,angle,born=-50){
 let root=group(scene),body=group(root),head=group(body),legs=[],eyes=[],ears=[],brows=[]
 root.position.set(x,H-y,y-1100);root.scale.setScalar(size)
@@ -92,13 +141,29 @@ ball(head,dark,0,0,0,.438,.453,.396,new T.SphereGeometry(1,24,18))
 ball(head,0xba7867,0,-.198,.284,.288,.189,.211)
 ball(head,0x38202a,0,-.148,.487,.081,.046,.039)
 const mouth=new T.CatmullRomCurve3([[-.101,-.246,.474],[0,-.284,.476],[.101,-.246,.474]].map(a=>new T.Vector3(...a)))
-ball(head,0x482531,0,0,0,1,1,1,new T.TubeGeometry(mouth,10,.012,5))
+const smile=ball(head,0x482531,0,0,0,1,1,1,new T.TubeGeometry(mouth,10,.012,5))
+const giggle=group(head)
+giggle.position.set(0,-.274,.476)
+ball(giggle,0x481a2b,0,0,0,.12,.078,.024)
+ball(giggle,0xff8591,0,-.035,.018,.077,.029,.012)
+const lids=eyes.map(eye=>{
+  const arc=new T.CatmullRomCurve3([[-.093,-.02,0],[0,.036,.018],[.093,-.02,0]].map(a=>new T.Vector3(...a)))
+  const lid=ball(head,0x261122,0,0,0,1,1,1,new T.TubeGeometry(arc,10,.021,6))
+  lid.position.copy(eye.position);lid.position.z+=.055
+  lid.rotation.y=eye.rotation.y
+  return lid
+})
 for(let i=-1;i<=1;i++){
 let lock=coat(head,.205,i?.16:.195,.206,false);lock.position.set(.203*i,.366-Math.abs(i)*.022,.121+(.1*i))}
 let phase=rand()*6.28,curious=-10,hero=born>=0
-herd.push({root,body,head,size,flight:0,fold:0,react(){curious=t},update(){
+herd.push({root,body,head,size,born,walk:null,tickled:-10,lastHearts:-10,
+tickle(){
+  this.react()
+  this.tickled=t
+  if(t-this.lastHearts>.76){this.lastHearts=t;affection(this)}
+},flight:0,fold:0,react(){curious=t},update(){
 let age=t-born,f=smooth(age/.42),jump=Math.sin(Math.PI*smooth((age-.08)/.71)),q=phase+t*.93
-let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0)
+let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0,this.walk?smooth((t-this.walk.start)/.25):0)
 let graze=smooth((Math.sin(q)+.08)*1.7)*(1-look)
 let chew=Math.sin(13*t+phase)
 body.position.y=.71+.31*f+jump*.57+.016*Math.sin(3*q)
@@ -124,8 +189,41 @@ if(flight){
   head.position.multiplyScalar(1-fold)
   tail.scale.setScalar(.23*(1-fold))
 }else body.rotation.z=0
+const laugh=(1-smooth((t-this.tickled-.46)/.51))*(1-flight)
+const beat=Math.sin(24*t+phase)
+const hop=laugh*Math.pow(.5+.5*Math.sin(15*t+phase),2)
+const closed=laugh>.38
+eyes.forEach(e=>e.visible=!closed)
+lids.forEach(e=>e.visible=closed)
+smile.visible=!closed
+giggle.visible=closed
+if(laugh){
+  giggle.scale.y=.84+.19*beat
+  body.position.y+=hop*.31
+  body.scale.y*=1+(.06*beat-.04)*laugh
+  body.rotation.z+=.105*beat*laugh
+  head.rotation.x-=laugh*(.25+.1*beat)
+  head.rotation.z+=.17*laugh*Math.sin(17*t+phase)
+  ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*laugh*(.42+.32*beat))
+  legs.forEach((leg,i)=>leg.rotation.x+=(i<2?-1:1)*hop*.55)
+  shadow.material.opacity-=.35*hop
+}
+if(this.walk){
+  const {dir,start,speed}=this.walk
+  const turn=smooth((t-start)/.53)
+  const stride=smooth((t-start-.24)/.28)
+  const step=(t-start)*Math.min(16,speed/size*4.1)
+  body.rotation.y=T.MathUtils.lerp(body.rotation.y,dir*1.53,turn)
+  head.rotation.y*=1-turn
+  head.rotation.x+=.075*Math.sin(step*2)*stride
+  body.position.y+=stride*.09*Math.abs(Math.sin(step))
+  legs.forEach((leg,i)=>{
+    const swing=step+(i===0||i===3?0:Math.PI)
+    leg.rotation.x+=stride*.73*Math.cos(swing)
+    leg.scale.y*=1-.28*stride*Math.max(0,Math.sin(swing))
+  })
+}
 }})
-if(herd.length>16)removeSheep(herd[0])
 }
 function removeSheep(lamb){
   herd.splice(herd.indexOf(lamb),1)
@@ -153,6 +251,7 @@ function pickSheep(x,y){
   let nearest=null,best=-Infinity
   // Make even a distant lamb easy to pick up with a fingertip.
   for(const lamb of herd){
+    if(lamb.walk)continue
     for(const part of [lamb.body,lamb.head]){
       part.getWorldPosition(center)
       const d=Math.hypot(center.x-x,center.y-H+y)
@@ -170,7 +269,7 @@ function take(x,y){
   const lamb=pickSheep(x,y)
   if(lamb){
     lamb.react()
-    active={lamb,x,y,sx:x,sy:y,start:t,home:lamb.root.position.clone(),lifted:false}
+    active={lamb,x,y,sx:x,sy:y,start:t,home:lamb.root.position.clone(),lifted:false,travel:0}
   }else if(overCloud(x,y)){
     active={x,y,sx:x,sy:y,start:t}
     burst(x,y,15,25)
@@ -179,8 +278,20 @@ function take(x,y){
 }
 function move(x,y){
   if(!active||active.drop!=null)return
-  Object.assign(active,{x,y})
-  if(active.lamb&&Math.hypot(x-active.sx,y-active.sy)>12)active.lifted=true
+  const a=active
+  if(a.lamb&&!a.lifted){
+    const radius=Math.max(48,a.lamb.size)
+    const dx=x-a.sx,dy=y-a.sy,distance=Math.hypot(dx,dy)
+    a.travel+=Math.hypot(x-a.x,y-a.y)
+    // Short strokes on the fleece tickle. A deliberate pull lifts the lamb.
+    if(dy<-(a.rubbing?1.55:.95)*radius||distance>(a.rubbing?2.6:1.88)*radius){
+      a.lifted=true
+    }else if(a.travel-distance>12||Math.abs(dx)>.36*radius){
+      if(a.travel-distance>12)a.rubbing=true
+      a.lamb.tickle()
+    }
+  }
+  Object.assign(a,{x,y})
 }
 function drop(cancel=false){
   const a=active
@@ -263,7 +374,7 @@ puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-start)*6))
 let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=28+(a.ty-1020)*.205;sheep(x,a.ty,size,x>500?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
-wind(t);U.impact.value.z=t-impactAt;weather.step(t,active);herd.forEach(h=>h.update());render()}
+manageFlock();animateHearts();wind(t);U.impact.value.z=t-impactAt;weather.step(t,active);herd.forEach(h=>h.update());render()}
 if(location.hash=="#film")window.frame=n=>{t=n/30;if(n>=32&&n<33.25)take(410,470);if(n>=32&&n<=96){let u=smooth((n-32)/64);move(410+110*Math.sin(6*u)+20*u,470+905*u)}if(n>=96&&n<97.25)drop()
 if(n>=187.5&&n<188.75)take(399,1340)
 if(n>=187.5&&n<=255){
