@@ -1,0 +1,165 @@
+import baa from './baa.js'
+
+const between=(a,b)=>a+Math.random()*(b-a)
+const tau=2*Math.PI
+export function meadowAudio(ctx){
+  const master=ctx.createGain()
+  master.gain.value=0
+  master.connect(ctx.destination)
+  function pan(x){
+    const p=ctx.createStereoPanner()
+    p.pan.value=x
+    p.connect(master)
+    return p
+  }
+  function volume(destination,level=1){
+    const node=ctx.createGain()
+    node.gain.value=level
+    node.connect(destination)
+    return node
+  }
+  function sway(param,rate,depth){
+    const wave=ctx.createOscillator()
+    wave.frequency.value=rate
+    wave.connect(volume(param,depth))
+    wave.start()
+  }
+  // Independent noise layers for the breeze, distant gusts and grass rustle.
+  for(const [freq,q,level,rate,side] of [
+    [310,.78,.21,.078,-.35],[510,1.1,.12,.121,.56],
+    [2350,.84,.023,.27,-.68],[3700,1.3,.015,.32,.62]
+  ]){
+    const sr=24000, noise=ctx.createBuffer(1,Math.round(sr*between(3,5)),sr)
+    const samples=noise.getChannelData(0)
+    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
+    const src=ctx.createBufferSource(), b=ctx.createBiquadFilter()
+    src.buffer=noise
+    src.loop=true
+    b.type='bandpass'
+    b.frequency.value=freq
+    b.Q.value=q
+    const gain=volume(pan(side),level)
+    sway(b.frequency,rate*.83,freq*.28)
+    sway(gain.gain,rate,level*.48)
+    sway(gain.gain,rate*2.31,level*.24)
+    src.connect(b).connect(gain)
+    src.start()
+  }
+
+  // Each phrase uses a different pitch contour, pause and distance.
+  const songs=[
+    [[0,.19,2010,3160,2400],[.24,.12,2170,2930,3150],[.39,.18,3290,2770,1990]],
+    [[0,.22,1630,2120,1830],[.32,.26,2330,1730,2690]],
+    [[0,.11,3210,3730,2650],[.135,.11,3260,3660,2630],[.27,.12,3250,3550,2550],[.43,.17,2600,2990,2140]],
+    [[0,.25,2250,1650,2340],[.29,.12,2500,3010,3200],[.46,.22,3000,2100,1710]]
+  ]
+  let phrase=0
+  function bird(at){
+    const notes=songs[phrase]
+    phrase=(phrase+1+Math.floor(Math.random()*3))%songs.length
+    const out=pan(between(-.84,.84)),pitch=between(.88,1.14)
+    const level=between(.024,.055),tempo=between(.87,1.22)
+    for(const [offset,length,a,b,c] of notes){
+      const start=at+offset*tempo,d=length*tempo,voice=ctx.createOscillator()
+      const g=volume(out,0),f0=between(.985,1.015)*pitch
+      const curve=Float32Array.from({length:64},(_,i)=>{
+        const k=i/63
+        return f0*(a*(1-k)**2+2*b*k*(1-k)+c*k*k+37*Math.sin(k*tau*4))
+      })
+      voice.frequency.setValueCurveAtTime(curve,start,d)
+      g.gain.setValueAtTime(0,start)
+      g.gain.linearRampToValueAtTime(level,start+d*.18)
+      g.gain.exponentialRampToValueAtTime(level*.6,start+d*.65)
+      g.gain.exponentialRampToValueAtTime(.0001,start+d)
+      voice.connect(g)
+      voice.start(start)
+      voice.stop(start+d+.01)
+    }
+  }
+
+  const pcm=atob(baa),sample=ctx.createBuffer(1,pcm.length/2,24000)
+  const data=sample.getChannelData(0)
+  for(let i=0;i<data.length;i++){
+    const v=pcm.charCodeAt(i*2)+256*pcm.charCodeAt(i*2+1)
+    data[i]=(v>=32768?v-65536:v)/32768
+  }
+  let nextVoice=0,variation=0
+  function bleat(x,size,at=ctx.currentTime){
+    if(at<nextVoice)return
+    const src=ctx.createBufferSource(),g=volume(pan((x-.5)*1.12),0)
+    src.buffer=sample
+    const pitch=(1.04-.0019*size)*[1,.87,1.12][variation]*between(.97,1.03)
+    const laughs=[3,4,2][variation]
+    variation=(variation+1)%3
+    const d=.86/pitch
+    const speed=[],env=[]
+    for(let i=0;i<=100;i++){
+      const k=i/100,beat=Math.sin(tau*(laughs*k+.1*k*k))
+      speed.push(pitch*(1+.13*beat+.14*Math.sin(Math.PI*k)-.16*k*k))
+      env.push(.72*(.73+.27*beat)*Math.min(1,k*14,(1-k)*6))
+    }
+    src.playbackRate.setValueCurveAtTime(speed,at,d)
+    g.gain.setValueCurveAtTime(env,at,d)
+    src.connect(g)
+    src.start(at)
+    src.stop(at+d+.01)
+    nextVoice=at+d+.1
+  }
+  return {master,bird,bleat}
+}
+
+export function soundControls(canvas){
+  const button=document.querySelector('#sound')
+  const Audio=window.AudioContext||window.webkitAudioContext
+  if(!Audio){button.hidden=true;return ()=>{}}
+  let ctx,mix,muted=false,nextSong=0
+  try{muted=localStorage.getItem('meadow-muted')==='yes'}catch{}
+  function update(){
+    const on=!!ctx&&ctx.state==='running'&&!muted&&!document.hidden
+    button.setAttribute('aria-pressed',String(on))
+    button.title=on?'Выключить звук':'Включить звук'
+    button.setAttribute('aria-label',button.title)
+  }
+  function schedule(){
+    if(!ctx||ctx.state!=='running'||muted||document.hidden)return
+    if(ctx.currentTime>=nextSong){
+      mix.bird(ctx.currentTime+.32)
+      nextSong=ctx.currentTime+between(1.85,4.7)
+    }
+  }
+  function start(){
+    if(muted||document.hidden)return
+    if(!ctx){
+      ctx=new Audio()
+      mix=meadowAudio(ctx)
+      ctx.onstatechange=()=>{update();schedule()}
+      setInterval(schedule,400)
+    }
+    if(ctx.state!=='running')ctx.resume().catch(update)
+    mix.master.gain.setTargetAtTime(.82,ctx.currentTime,.13)
+    update()
+    schedule()
+  }
+  function stop(){
+    if(ctx){
+      mix.master.gain.setTargetAtTime(0,ctx.currentTime,.025)
+      setTimeout(()=>{if(muted||document.hidden)ctx.suspend().catch(update)},160)
+    }
+    update()
+  }
+  button.onclick=()=>{
+    muted=!!ctx&&ctx.state==='running'&&!muted
+    try{localStorage.setItem('meadow-muted',muted?'yes':'no')}catch{}
+    if(muted)stop()
+    else start()
+  }
+  for(const ev of ['pointerdown','pointerup','touchend','click']){
+    canvas.addEventListener(ev,()=>{if(!ctx||ctx.state!=='running')start()},{passive:true})
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)stop()
+    else if(ctx)start()
+  })
+  update()
+  return (x,size)=>{if(mix&&!muted&&!document.hidden)mix.bleat(x,size)}
+}

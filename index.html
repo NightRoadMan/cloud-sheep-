@@ -10,8 +10,42 @@ body:before{content:"";position:absolute;inset:-7%;background:var(--pic) center/
 canvas{position:absolute;width:clamp(56.28dvh,100vw,64dvh);aspect-ratio:941/1672;touch-action:none;cursor:grab;box-shadow:0 0 80px #00183030;-webkit-tap-highlight-color:transparent}
 canvas:active{cursor:grabbing}
 @media(max-aspect-ratio: 9/16){canvas{width:min(56.28dvh,125vw)}}
+#sound{position:absolute;z-index:1;top:calc(env(safe-area-inset-top,0px) + 14px);right:max(16px,calc(50vw - 32dvh + 16px));width:44px;height:44px;display:grid;place-items:center;border:1px solid #ffffff54;background:#174f904d;border-radius:50%;color:white;cursor:pointer;backdrop-filter:blur(8px);touch-action:manipulation;box-shadow:0 2px 9px #11335e15}
+#sound:focus-visible{outline:3px solid white;outline-offset:3px}
+#sound:active{transform:scale(.92)}
+#sound[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on{display:none}
 </style>
 <body>
-<img hidden src="meadow.png"><img hidden src="vapor.png">
-<script src="app.js"></script>
+<img hidden src="meadow.png?v=27878f29d2a5"><img hidden src="vapor.png?v=8e0c56e4dea6">
+<button id="sound" type="button" aria-label="Включить звук" aria-pressed="false">
+<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
+<path class="on" d="M15.6 8.5a5 5 0 0 1 0 7M18.6 5.6a9 9 0 0 1 0 12.8"/>
+<path class="off" d="m16 10 5 5m0-5-5 5"/>
+</svg></button>
+<!-- Mudchute sheep 1 by Secretlondon (2007). EQ, fades, pitch and rhythm edits.
+https://commons.wikimedia.org/wiki/File:Mudchute_sheep_1.ogg
+Original and adapted recording licensed under https://creativecommons.org/licenses/by-sa/3.0/ -->
+<script src="app.js?v=72c8f941e8d4"></script>
+<script>
+(()=>{
+  const current='72c8f941e8d4'
+  let last=-Infinity
+  async function check(){
+    if(document.hidden||performance.now()-last<15000)return
+    last=performance.now()
+    try{
+      const r=await fetch('version.json?check='+Math.floor(Date.now()/60000),{cache:'no-store'})
+      if(!r.ok)return
+      const {version}=await r.json()
+      const url=new URL(location.href)
+      if(!/^[a-f0-9]{12}$/.test(version)||current===version||url.searchParams.get('v')===version)return
+      url.searchParams.set('v',version)
+      location.replace(url)
+    }catch{}
+  }
+  addEventListener('pageshow',check)
+  document.addEventListener('visibilitychange',check)
+})()
+</script>
 </body></html>

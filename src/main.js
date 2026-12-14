@@ -1,3 +1,4 @@
+import {soundControls} from "./sound.js"
 import {breeze} from './breeze'
 import {sky} from './sky'
 import {field,lens} from './field'
@@ -5,6 +6,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 const W=941,H=1672,R=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true}),canvas=R.domElement
 document.body.append(canvas)
+const bleat=soundControls(canvas)
 const scene=new T.Scene,cam=new T.OrthographicCamera(0,W,H,0,1,4000)
 cam.position.z=2000
 function resize(){let k=Math.min(1.12,devicePixelRatio*canvas.clientHeight/H);R.setSize(W*k,H*k,false)}
@@ -160,6 +162,7 @@ herd.push({root,body,head,size,born,walk:null,tickled:-10,lastHearts:-10,
 tickle(){
   this.react()
   this.tickled=t
+  bleat(this.root.position.x/W,this.size)
   if(t-this.lastHearts>.76){this.lastHearts=t;affection(this)}
 },flight:0,fold:0,react(){curious=t},update(){
 let age=t-born,f=smooth(age/.42),jump=Math.sin(Math.PI*smooth((age-.08)/.71)),q=phase+t*.93
