@@ -10,7 +10,7 @@ cam.position.z=2000
 function resize(){let k=Math.min(1.12,devicePixelRatio*canvas.clientHeight/H);R.setSize(W*k,H*k,false)}
 onresize=resize;resize()
 document.body.style.setProperty('--pic','url("'+document.images[0].src+'")')
-canvas.setAttribute('aria-label','Потяните кусочек облака на траву')
+canvas.setAttribute('aria-label','Потяните кусочек облака на траву или верните овечку в облако')
 let U={tex:{value:new T.TextureLoader().load(document.images[0].src)},time:{value:0},impact:{value:new T.Vector3(0,0,10)}}
 const weather=sky(scene,U),render=lens(R,cam,scene)
 scene.add(new T.HemisphereLight(0xfffaff,0xa0a2da,1.85))
@@ -96,7 +96,7 @@ ball(head,0x482531,0,0,0,1,1,1,new T.TubeGeometry(mouth,10,.012,5))
 for(let i=-1;i<=1;i++){
 let lock=coat(head,.205,i?.16:.195,.206,false);lock.position.set(.203*i,.366-Math.abs(i)*.022,.121+(.1*i))}
 let phase=rand()*6.28,curious=-10,hero=born>=0
-herd.push({root,react(){curious=t},update(){
+herd.push({root,body,head,size,flight:0,fold:0,react(){curious=t},update(){
 let age=t-born,f=smooth(age/.42),jump=Math.sin(Math.PI*smooth((age-.08)/.71)),q=phase+t*.93
 let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0)
 let graze=smooth((Math.sin(q)+.08)*1.7)*(1-look)
@@ -112,8 +112,29 @@ legs.forEach((l,i)=>{l.scale.y=f;l.rotation.x=(i<2?1:-1)*jump*.72;l.rotation.z=(
 eyes.forEach(e=>e.scale.y=1-.965*Math.pow(Math.max(0,Math.cos(2*q)),158))
 ears.forEach((e,i)=>{e.rotation.z=(i?1:-1)*(-.38+.088*Math.sin(4*q)+jump*.81+.27*look+.155*Math.sin(16*t)*Math.pow(Math.sin(q),8));brows[i].rotation.z=(i?1:-1)*(-.12+Math.sin(q*2)*.18)})
 fleece.scale.x=.77+.15*f+.08*Math.sin(f*3.14);shadow.material.opacity=.78-jump*.43
+const {flight,fold}=this
+shadow.visible=contact.visible=flight===0
+if(flight){
+  body.rotation.z=.1*flight*Math.sin(q*4)
+  legs.forEach((leg,i)=>{
+    leg.rotation.x+=flight*.5*Math.sin(10*t+i*2.4)
+    leg.scale.y*=1-fold
+  })
+  head.scale.multiplyScalar(1-fold)
+  head.position.multiplyScalar(1-fold)
+  tail.scale.setScalar(.23*(1-fold))
+}else body.rotation.z=0
 }})
-if(herd.length>16){let old=herd.shift().root;scene.remove(old);old.traverse(m=>{if(m.isSprite||m.isLineSegments)m.material.dispose();if(m.isLineSegments||m.geometry?.type==='TubeGeometry')m.geometry.dispose()})}}
+if(herd.length>16)removeSheep(herd[0])
+}
+function removeSheep(lamb){
+  herd.splice(herd.indexOf(lamb),1)
+  scene.remove(lamb.root)
+  lamb.root.traverse(m=>{
+    if(m.isSprite||m.isLineSegments)m.material.dispose()
+    if(m.isLineSegments||m.geometry?.type==='TubeGeometry')m.geometry.dispose()
+  })
+}
 function smooth(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
 ;[[95,1042,24,1.8],[297,1093,34,-1],[627,1141,27,2.7],[811,1178,34,-1.2],[449,1213,47,1.12],[151,1316,82,.76],[782,1361,92,-.86]].forEach(a=>sheep(...a))
 const puff=group(scene);coat(puff,1,1,1);glow(puff,0xfffaff,3.6,3.6,.6)
@@ -124,21 +145,117 @@ function burst(x,y,n,s){
 for(let i=0;i<n;i++){let dot=glow(scene,0xfffbe1,s*rand()+6,s*.6,1),a=rand()*6.28
 particles.push({dot,x,y,dx:Math.cos(a)*s*3*rand(),dy:(Math.sin(a)-.6)*s*2,start:t,life:.45+rand()*.65})}}
 function point(e){let b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]}
+function overCloud(x,y){
+  return weather.cores.some(({s})=>Math.hypot((x-s.position.x)/s.scale.x,(H-y-s.position.y)/s.scale.y)<.44)
+}
+function pickSheep(x,y){
+  const center=new T.Vector3()
+  let nearest=null,best=-Infinity
+  // Make even a distant lamb easy to pick up with a fingertip.
+  for(const lamb of herd){
+    for(const part of [lamb.body,lamb.head]){
+      part.getWorldPosition(center)
+      const d=Math.hypot(center.x-x,center.y-H+y)
+      const radius=Math.max(45,lamb.size*(part===lamb.body?1.12:.84))
+      if(d<=radius&&center.z>best){
+        nearest=lamb
+        best=center.z
+      }
+    }
+  }
+  return nearest
+}
 function take(x,y){
-if(!active&&y>970)herd.forEach(h=>{if(Math.hypot(x-h.root.position.x,H-y-h.root.position.y-h.root.scale.x)<h.root.scale.x*1.42)h.react()});if(active||y<145||y>640||!weather.cores.some(({s})=>Math.hypot((x-s.position.x)/s.scale.x,(H-y-s.position.y)/s.scale.y)<.45))return
-active={x,y,sx:x,sy:y,start:t};burst(x,y,15,25);puff.visible=true}
-function move(x,y){if(active&&!active.drop)Object.assign(active,{x,y})}
-function drop(){if(!active||active.drop)return
-let {x,y,sx}=active,auto=y<980
-Object.assign(active,{drop:t,fx:x,fy:y,tx:Math.max(101,Math.min(840,x)),ty:auto?1460:Math.min(1510,Math.max(1060+x*.17,y+82)),duration:auto?1.12:.25})}
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);take(...point(e))}
-canvas.onpointermove=e=>move(...point(e));canvas.onpointerup=canvas.onpointercancel=drop
+  if(active)return
+  const lamb=pickSheep(x,y)
+  if(lamb){
+    lamb.react()
+    active={lamb,x,y,sx:x,sy:y,start:t,home:lamb.root.position.clone(),lifted:false}
+  }else if(overCloud(x,y)){
+    active={x,y,sx:x,sy:y,start:t}
+    burst(x,y,15,25)
+    puff.visible=true
+  }
+}
+function move(x,y){
+  if(!active||active.drop!=null)return
+  Object.assign(active,{x,y})
+  if(active.lamb&&Math.hypot(x-active.sx,y-active.sy)>12)active.lifted=true
+}
+function drop(cancel=false){
+  const a=active
+  if(!a||a.drop!=null)return
+  if(a.lamb){
+    if(!a.lifted){active=null;return}
+    a.merge=!cancel&&overCloud(a.x,a.y)
+    a.drop=t
+    if(a.merge)burst(a.x,a.y,24,34)
+    return
+  }
+  if(cancel){active=null;puff.visible=false;return}
+  const {x,y}=a,auto=y<980
+  Object.assign(a,{drop:t,tx:Math.max(101,Math.min(840,x)),ty:auto?1460:Math.min(1510,Math.max(1060+x*.17,y+82)),duration:auto?1.12:.25})
+}
+let pointer=null
+canvas.onpointerdown=e=>{
+  if(pointer!==null||active||e.button!==0)return
+  take(...point(e))
+  if(active){pointer=e.pointerId;canvas.setPointerCapture(pointer)}
+}
+canvas.onpointermove=e=>{if(e.pointerId===pointer)move(...point(e))}
+canvas.onpointerup=e=>{
+  if(e.pointerId!==pointer)return
+  move(...point(e));pointer=null;drop()
+}
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+  if(e.pointerId===pointer){pointer=null;drop(true)}
+}
+function returnToSky(a){
+  if(!a.lifted)return
+  const {lamb,home,merge}=a,{root,size}=lamb
+  const k=a.drop==null?0:smooth((t-a.drop)/(merge?.69:.52))
+  const carry=merge?1:1-k
+  const mix=T.MathUtils.lerp
+  const x=mix(home.x,a.x,carry)
+  const y=mix(H-home.y-size,a.y,carry)-(merge?45*k:Math.sin(k*Math.PI)*58)
+  const scale=mix(size,Math.min(89,Math.max(64,size)),carry)
+  const ready=merge||overCloud(x,y)
+  const dissolve=merge?smooth(k*1.55):0
+  root.position.set(x,H-y-scale,695)
+  root.scale.setScalar(scale*(1-.97*dissolve))
+  root.position.y+=scale*.97*dissolve
+  lamb.flight=carry
+  lamb.fold=dissolve
+  if(ready){
+    const h=weather.halo
+    h.visible=true
+    h.position.set(x,H-y,920)
+    h.scale.setScalar(scale*(3.4+1.9*k))
+    h.material.opacity=merge?(.22+.78*dissolve)*(1-smooth((k-.64)/.36)):.22
+  }
+  if(k>=1){
+    if(merge){
+      removeSheep(lamb)
+      burst(x,y,14,20)
+    }else{
+      root.position.copy(home)
+      root.scale.setScalar(size)
+      lamb.flight=0
+      lamb.react()
+      impactAt=t
+      U.impact.value.set(home.x,home.y,0)
+    }
+    active=null
+  }
+}
 function draw(now){
 t=now;U.time.value=t
 let a=active
-if(a){
-let {x,y,start,sx,sy}=a,k=a.drop?smooth((t-a.drop)/a.duration):0
-if(a.drop){x+=(a.tx-x)*k;y+=(a.ty-(28+(a.ty-1020)*.205)*.72-y)*k}
+weather.halo.visible=false
+if(a?.lamb)returnToSky(a)
+else if(a){
+let {x,y,start,sx,sy}=a,k=a.drop!=null?smooth((t-a.drop)/a.duration):0
+if(a.drop!=null){x+=(a.tx-x)*k;y+=(a.ty-(28+(a.ty-1020)*.205)*.72-y)*k}
 let size
 weather.halo.visible=true
 puff.position.set(x,H-y,760);puff.rotation.y=t*1.7
@@ -147,5 +264,12 @@ let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6)
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
 wind(t);U.impact.value.z=t-impactAt;weather.step(t,active);herd.forEach(h=>h.update());render()}
-if(location.hash=="#film")window.frame=n=>{t=n/30;if(n>=32&&n<33.25)take(410,470);if(n>=32&&n<=96){let u=smooth((n-32)/64);move(410+110*Math.sin(6*u)+20*u,470+905*u)}if(n>=96&&n<97.25)drop();draw(t)}
+if(location.hash=="#film")window.frame=n=>{t=n/30;if(n>=32&&n<33.25)take(410,470);if(n>=32&&n<=96){let u=smooth((n-32)/64);move(410+110*Math.sin(6*u)+20*u,470+905*u)}if(n>=96&&n<97.25)drop()
+if(n>=187.5&&n<188.75)take(399,1340)
+if(n>=187.5&&n<=255){
+ const u=smooth((n-187.5)/67.5)
+ move(399+89*u-76*Math.sin(u*6.28),1340-937*u)
+}
+if(n>=255&&n<256.25)drop()
+draw(t)}
 else requestAnimationFrame(function loop(ms){draw(ms*.001);requestAnimationFrame(loop)})

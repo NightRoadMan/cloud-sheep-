@@ -40,12 +40,16 @@ for(let {s,i,w} of clouds){
  s.position.x=((i*523+t*(9+i%4*4))%1370)-205
  s.position.y=930+Math.sin(i*9)*51+Math.sin(i+t*.71)*8
  s.scale.x=w*(1+.1*Math.sin(t*.77+i))}
-let pull=active?Math.min(1,(t-active.start)*7)*Math.exp(-Math.hypot(active.x-active.sx,active.y-active.sy)/190):0
+let pull=active&&!active.lamb?Math.min(1,(t-active.start)*7)*Math.exp(-Math.hypot(active.x-active.sx,active.y-active.sy)/190):0
 for(let {s,x,y,w,h,i} of cores){
  let m=pull?Math.exp(-Math.hypot(active.sx-x,active.sy-y)/180)*pull:0
  s.position.x=x+Math.sin(t*.42)*45+Math.sin(t*.76+i*3)*14+(m?(active.x-active.sx)*m:0)
  s.position.y=1672-y+Math.sin(t*.6+i*2)*11-(m?(active.y-active.sy+35)*m:0)
  s.scale.set(w*(1+.062*Math.sin(t*.67+i)-m*.13),h*(1+.067*Math.cos(t*.86+i)+m*.135),1)
+ if(active?.merge){
+   const pulse=Math.sin(Math.PI*Math.min(1,(t-active.drop)/.69))
+   s.scale.multiplyScalar(1+.17*pulse*Math.exp(-Math.hypot(x-active.x,y-active.y)/260))
+ }
  s.material.rotation=.055*Math.sin(t*.54+i)
 }
 }}
