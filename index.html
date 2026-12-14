@@ -1,7 +1,25 @@
-<!doctype html><html lang="ru"><meta charset="UTF-8">
+<!doctype html><html lang="ru"><head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#398ce8">
 <title>Облачные овечки</title>
+<meta name="description" content="Потяни кусочек облака на луг, и он превратится в овечку. Пощекочи её или посади ей на нос бабочку!">
+<link rel="canonical" href="https://nightroadman.github.io/cloud-sheep-/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:url" content="https://nightroadman.github.io/cloud-sheep-/">
+<meta property="og:title" content="Облачные овечки">
+<meta property="og:description" content="Потяни кусочек облака на луг, и он превратится в овечку. Пощекочи её или посади ей на нос бабочку!">
+<meta property="og:image" content="https://nightroadman.github.io/cloud-sheep-/cloud-sheep.jpg?v=479bd7023bbf">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="На солнечном лугу перед носом улыбающейся овечки порхает оранжевая бабочка.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Облачные овечки">
+<meta name="twitter:description" content="Потяни кусочек облака на луг, и он превратится в овечку. Пощекочи её или посади ей на нос бабочку!">
+<meta name="twitter:image" content="https://nightroadman.github.io/cloud-sheep-/cloud-sheep.jpg?v=479bd7023bbf">
+<meta name="twitter:image:alt" content="На солнечном лугу перед носом улыбающейся овечки порхает оранжевая бабочка.">
 <link rel="icon" href="data:,">
 <style>
 *{margin:0}
@@ -15,6 +33,7 @@ canvas:active{cursor:grabbing}
 #sound:active{transform:scale(.92)}
 #sound[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on{display:none}
 </style>
+</head>
 <body>
 <img hidden src="meadow.png?v=27878f29d2a5"><img hidden src="vapor.png?v=8e0c56e4dea6">
 <button id="sound" type="button" aria-label="Включить звук" aria-pressed="false">
@@ -25,10 +44,10 @@ canvas:active{cursor:grabbing}
 </svg></button>
 <!-- Sheep calls by earthcalling, public domain. Trimmed, filtered and levelled.
 https://commons.wikimedia.org/wiki/File:Corner_of_a_sheep_field_in_summer.ogg -->
-<script src="app.js?v=a80af3e47573"></script>
+<script src="app.js?v=1b83c0a4be08"></script>
 <script>
 (()=>{
-  const current='a80af3e47573'
+  const current='1b83c0a4be08'
   let last=-Infinity
   async function check(){
     if(document.hidden||performance.now()-last<15000)return

@@ -4,9 +4,11 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 await build({absWorkingDir:process.cwd(),entryPoints:['src/main.js'],bundle:true,minify:true,outfile:'app.js'})
-const html=readFileSync('src/index-template.html','utf8')
 const app=readFileSync('app.js','utf8')
 const hash=data=>createHash('sha256').update(data).digest('hex').slice(0,12)
+const cover='cloud-sheep.jpg'
+const html=readFileSync('src/index-template.html','utf8')
+  .replaceAll(cover,cover+'?v='+hash(readFileSync(cover)))
 const version=hash(html+app+hash(readFileSync('meadow.png'))+hash(readFileSync('vapor.png')))
 const boot=`<script src="app.js?v=${version}"></script>
 <script>
