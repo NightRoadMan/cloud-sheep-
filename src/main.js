@@ -1,3 +1,4 @@
+import {pasture} from './pasture.mjs'
 import {soundControls} from "./sound.js"
 import {breeze} from './breeze'
 import {sky} from './sky'
@@ -64,27 +65,9 @@ ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
 let soft=new T.CanvasTexture(pad)
 function glow(p,c,w,h,o){let m=new T.Sprite(new T.SpriteMaterial({map:soft,color:c,transparent:true,opacity:o,depthWrite:false}));p.add(m);m.scale.set(w,h,1);return m}
 let herd=[],t=0,impactAt=-12
-const capacity=10
-let nextExit=0
-function manageFlock(){
-  for(const h of [...herd]){
-    if(!h.walk)continue
-    const {origin,dir,start,speed}=h.walk
-    const elapsed=Math.max(0,t-start-.29)
-    const distance=speed*(elapsed-.16*(1-Math.exp(-elapsed/.16)))
-    h.root.position.x=origin+dir*distance
-    if(dir*(h.root.position.x-(dir>0?W:0))>2.3*h.size)removeSheep(h)
-  }
-  const staying=herd.filter(h=>!h.walk)
-  if(staying.length<=capacity||t<nextExit)return
-  const available=staying.filter(h=>active?.lamb!==h&&t-h.born>1.45&&t-h.tickled>1.7)
-  // Prefer older sheep near the viewer so the departure is visible.
-  const h=available.find(h=>h.size>=55)??available[0]
-  if(!h)return
-  const origin=h.root.position.x
-  h.walk={origin,dir:origin<W/2?-1:1,start:t,speed:Math.max(115,h.size*2.65)}
-  nextExit=t+.74
-}
+let motionSeed=177
+const meadow=pasture(herd,()=> (motionSeed=motionSeed*16807%2147483647)/2147483647)
+let lastTime=null
 const heartShape=new T.Shape()
 heartShape.moveTo(0,-.9)
 heartShape.bezierCurveTo(-2, .45,-.65,1.42,0,.53)
@@ -143,6 +126,12 @@ ball(head,dark,0,0,0,.438,.453,.396,new T.SphereGeometry(1,24,18))
 ball(head,0xba7867,0,-.198,.284,.288,.189,.211)
 ball(head,0x38202a,0,-.148,.487,.081,.046,.039)
 const mouth=new T.CatmullRomCurve3([[-.101,-.246,.474],[0,-.284,.476],[.101,-.246,.474]].map(a=>new T.Vector3(...a)))
+const sprigs=group(head)
+sprigs.position.set(-.06,-.277,.487)
+for(const side of [-1,1]){
+  const leaf=ball(sprigs,side>0?0x9fcc35:0x599a24,side*.116,.006,.012,.134,.023,.012)
+  leaf.rotation.z=.12+side*.21
+}
 const smile=ball(head,0x482531,0,0,0,1,1,1,new T.TubeGeometry(mouth,10,.012,5))
 const giggle=group(head)
 giggle.position.set(0,-.274,.476)
@@ -158,21 +147,32 @@ const lids=eyes.map(eye=>{
 for(let i=-1;i<=1;i++){
 let lock=coat(head,.205,i?.16:.195,.206,false);lock.position.set(.203*i,.366-Math.abs(i)*.022,.121+(.1*i))}
 let phase=rand()*6.28,curious=-10,hero=born>=0
-herd.push({root,body,head,size,born,walk:null,tickled:-10,lastHearts:-10,
+herd.push({...meadow.create(x,y,size,angle,born),root,body,head,size,born,walk:null,tickled:-10,lastHearts:-10,
 tickle(){
   this.react()
   this.tickled=t
   bleat(this.root.position.x/W,this.size)
   if(t-this.lastHearts>.76){this.lastHearts=t;affection(this)}
 },flight:0,fold:0,react(){curious=t},update(){
+if(!this.flight){
+  root.position.set(this.pos.x,H-this.pos.y-size,this.pos.y+size-1100)
+}
+angle=this.angle
 let age=t-born,f=smooth(age/.42),jump=Math.sin(Math.PI*smooth((age-.08)/.71)),q=phase+t*.93
-let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0,this.walk?smooth((t-this.walk.start)/.25):0)
-let graze=smooth((Math.sin(q)+.08)*1.7)*(1-look)
+let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0,this.leap?smooth((meadow.time-this.leap.start)/.19):active?.lamb===this?1:0)
+let graze=this.grazing*(1-look)*(.97+.03*Math.sin(5*q))
 let chew=Math.sin(13*t+phase)
 body.position.y=.71+.31*f+jump*.57+.016*Math.sin(3*q)
 body.scale.y=1-.27*Math.sin(f*Math.PI)+jump*.12-.077*Math.exp(-Math.pow((age-.81)*16,2))
 body.rotation.y=angle+.09*Math.sin(q)
-head.position.set(0,.246-.887*graze+.027*chew*graze,1.085+.105*graze)
+head.position.set(.06*Math.sin(3*q)*graze,.246-.908*graze+.045*chew*graze,1.085+.108*graze)
+giggle.position.y=-.274-.02*chew*graze
+smile.position.y=graze*.017*chew
+const bite=graze*(.5+.5*Math.sin(q*3.8))
+sprigs.visible=bite>.16
+sprigs.scale.setScalar(bite)
+sprigs.position.y=-.277+smile.position.y
+sprigs.rotation.z=.23*chew
 head.rotation.set(.045+.96*graze-.09*look+.036*chew*graze,-angle*.43*look+.24*Math.cos(q),.112*Math.sin(q*2)+look*.16)
 head.scale.setScalar(.001+f*(1.16+.09*look)+jump*.06)
 tail.rotation.x=Math.sin(t*6+phase)*.46
@@ -195,7 +195,7 @@ if(flight){
 const laugh=(1-smooth((t-this.tickled-.46)/.51))*(1-flight)
 const beat=Math.sin(24*t+phase)
 const hop=laugh*Math.pow(.5+.5*Math.sin(15*t+phase),2)
-const closed=laugh>.38
+const closed=laugh>.38||(!!this.leap&&meadow.time-this.leap.start>.3&&meadow.time-this.leap.start<.69)
 eyes.forEach(e=>e.visible=!closed)
 lids.forEach(e=>e.visible=closed)
 smile.visible=!closed
@@ -211,20 +211,43 @@ if(laugh){
   legs.forEach((leg,i)=>leg.rotation.x+=(i<2?-1:1)*hop*.55)
   shadow.material.opacity-=.35*hop
 }
-if(this.walk){
-  const {dir,start,speed}=this.walk
-  const turn=smooth((t-start)/.53)
-  const stride=smooth((t-start-.24)/.28)
-  const step=(t-start)*Math.min(16,speed/size*4.1)
-  body.rotation.y=T.MathUtils.lerp(body.rotation.y,dir*1.53,turn)
-  head.rotation.y*=1-turn
-  head.rotation.x+=.075*Math.sin(step*2)*stride
-  body.position.y+=stride*.09*Math.abs(Math.sin(step))
+if(this.route){
+  const {step,stride}=this
+  head.rotation.y*=.36
+  head.rotation.x+=.06*Math.sin(step*2)*stride
+  body.position.y+=stride*.057*Math.abs(Math.sin(step))
+  body.rotation.z+=stride*.045*Math.sin(step)
   legs.forEach((leg,i)=>{
     const swing=step+(i===0||i===3?0:Math.PI)
-    leg.rotation.x+=stride*.73*Math.cos(swing)
-    leg.scale.y*=1-.28*stride*Math.max(0,Math.sin(swing))
+    leg.rotation.x+=stride*.56*Math.cos(swing)
+    leg.scale.y*=1-.27*stride*Math.max(0,Math.sin(swing))
   })
+}
+if(this.leap){
+  const {height,twist,start}=this.leap
+  const elapsed=meadow.time-start
+  const anticipation=Math.sin(Math.PI*smooth(elapsed/.23))
+  const u=Math.min(1,Math.max(0,(elapsed-.23)/.57))
+  const air=4*u*(1-u)
+  const squash=anticipation+Math.sin(Math.PI*smooth((elapsed-.8)/.28))
+  body.position.y+=height*air-.16*squash
+  body.scale.y*=1-.16*squash+.065*air
+  body.scale.x=1+.09*squash
+  body.rotation.z+=twist*air*.25
+  body.rotation.x=.24*Math.sin(u*2*Math.PI)
+  head.rotation.x-=.21*air
+  head.rotation.z-=twist*.23*air
+  ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*air*(.44+.48*Math.cos(u*3*Math.PI)))
+  legs.forEach((leg,i)=>{
+    leg.rotation.x+=air*(i<2?-1:1)*(.88+.32*Math.cos(2*Math.PI*u))
+    leg.rotation.z+=air*(i%2?1:-1)*.58
+  })
+  shadow.material.opacity-=air*.52
+  contact.material.opacity=.8*(1-air)
+}else{
+  body.scale.x=1
+  body.rotation.x=0
+  contact.material.opacity=.8
 }
 }})
 }
@@ -237,7 +260,7 @@ function removeSheep(lamb){
   })
 }
 function smooth(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
-;[[95,1042,24,1.8],[297,1093,34,-1],[627,1141,27,2.7],[811,1178,34,-1.2],[449,1213,47,1.12],[151,1316,82,.76],[782,1361,92,-.86]].forEach(a=>sheep(...a))
+;[[95,1042,24,1.8],[297,1093,34,-1],[627,1141,27,2.7],[811,1178,34,-1.2],[449,1213,47,1.12],[151,1316,82,.76],[685,1420,92,-.86]].forEach(a=>sheep(...a))
 const puff=group(scene);coat(puff,1,1,1);glow(puff,0xfffaff,3.6,3.6,.6)
 puff.visible=false
 const wind=breeze(scene,glow,rand)
@@ -271,6 +294,7 @@ function take(x,y){
   if(active)return
   const lamb=pickSheep(x,y)
   if(lamb){
+    meadow.halt(lamb)
     lamb.react()
     active={lamb,x,y,sx:x,sy:y,start:t,home:lamb.root.position.clone(),lifted:false,travel:0}
   }else if(overCloud(x,y)){
@@ -308,7 +332,15 @@ function drop(cancel=false){
   }
   if(cancel){active=null;puff.visible=false;return}
   const {x,y}=a,auto=y<980
-  Object.assign(a,{drop:t,tx:Math.max(101,Math.min(840,x)),ty:auto?1460:Math.min(1510,Math.max(1060+x*.17,y+82)),duration:auto?1.12:.25})
+  const target=meadow.landing(Math.max(96,Math.min(845,x)),auto?1460:Math.min(1510,Math.max(1060+x*.17,y+82)))
+  if(!target){
+    burst(x,y,18,32)
+    active=null
+    puff.visible=false
+    return
+  }
+  const distance=Math.hypot(target.tx-x,target.ty-target.size-y)
+  Object.assign(a,{...target,drop:t,duration:auto?1.12:Math.min(.72,.25+distance/930)})
 }
 let pointer=null
 canvas.onpointerdown=e=>{
@@ -364,22 +396,25 @@ function returnToSky(a){
 }
 function draw(now){
 t=now;U.time.value=t
+const dt=lastTime===null?0:Math.min(.25,Math.max(0,t-lastTime))
+lastTime=t
+meadow.tick(dt,t,active?.lamb,removeSheep)
 let a=active
 weather.halo.visible=false
 if(a?.lamb)returnToSky(a)
 else if(a){
 let {x,y,start,sx,sy}=a,k=a.drop!=null?smooth((t-a.drop)/a.duration):0
-if(a.drop!=null){x+=(a.tx-x)*k;y+=(a.ty-(28+(a.ty-1020)*.205)*.72-y)*k}
+if(a.drop!=null){x+=(a.tx-x)*k;y+=(a.ty-a.size*.72-y)*k}
 let size
 weather.halo.visible=true
 puff.position.set(x,H-y,760);puff.rotation.y=t*1.7
 puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-start)*6))
-let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=28+(a.ty-1020)*.205;sheep(x,a.ty,size,x>500?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
+let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=a.size;meadow.release();sheep(x,a.ty,size,x>500?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
-manageFlock();animateHearts();wind(t);U.impact.value.z=t-impactAt;weather.step(t,active);herd.forEach(h=>h.update());render()}
+animateHearts();wind(t);U.impact.value.z=t-impactAt;weather.step(t,active);herd.forEach(h=>h.update());render()}
 if(location.hash=="#film")window.frame=n=>{t=n/30;if(n>=32&&n<33.25)take(410,470);if(n>=32&&n<=96){let u=smooth((n-32)/64);move(410+110*Math.sin(6*u)+20*u,470+905*u)}if(n>=96&&n<97.25)drop()
-if(n>=187.5&&n<188.75)take(399,1340)
+if(n>=187.5&&n<188.75)take(herd.at(-1).pos.x,herd.at(-1).pos.y)
 if(n>=187.5&&n<=255){
  const u=smooth((n-187.5)/67.5)
  move(399+89*u-76*Math.sin(u*6.28),1340-937*u)

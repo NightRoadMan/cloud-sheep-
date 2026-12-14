@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import {pasture,clear} from '../src/pasture.mjs'
+const herd=[]
+let seed=177,t=0,leaps=0,departures=0,steps=0
+const meadow=pasture(herd,()=> (seed=seed*16807%2147483647)/2147483647)
+function add(x,y,size,born=-50){
+  herd.push({...meadow.create(x,y,size,.2,born),born,size,tickled:-10})
+}
+for(const args of [[95,1042,24],[297,1093,34],[627,1141,27],[811,1178,34],[449,1213,47],[151,1316,82],[685,1420,92]])add(...args)
+let held=null
+function frame(dt){
+  t+=dt
+  const before=herd.map(h=>h.leap)
+  meadow.tick(dt,t,held,h=>{departures++;herd.splice(herd.indexOf(h),1)})
+  for(let i=0;i<herd.length;i++){
+    const h=herd[i]
+    if(h.leap&&!before.includes(h.leap))leaps++
+    if(h.stride>0)steps++
+    const a=h.pos
+    for(const other of herd.slice(i+1)){
+      const b=other.pos
+      assert.ok(clear(a,a,b,b),'Collision at time '+t)
+    }
+  }
+}
+for(let n=0;n<900;n++){
+  frame(1/60)
+  if(n%120===0)console.log(Math.round(t),herd.map(h=>Math.round(h.pos.x)+(h.leap?'!':h.route?'>':h.grazing>.6?'*':'')).join(' '))
+}
+assert.ok(steps>100&&leaps>0)
+assert.ok(herd.every(h=>h.step>0))
+const p=herd[5]
+meadow.halt(p)
+held=p
+const home={...p.pos}
+for(let j=0;j<18;j++){
+  const slot=meadow.landing(home.x,home.y+p.size)
+  assert.ok(slot,'No spot for lamb '+j)
+  for(let i=0;i<12;i++)frame(.045)
+  add(slot.tx,slot.ty,slot.size,t)
+  meadow.release()
+  assert.deepEqual(p.pos,home)
+  assert.ok(herd.includes(p))
+}
+held=null
+for(let i=0;i<5000;i++)frame(i%33===0?.24:.025)
+assert.equal(herd.length,10)
+assert.equal(departures,15)
+console.log({leaps,departures,steps})
+
+// Clear endpoints alone are insufficient if two sheep cross in between.
+const at=(x,y)=>({x,y,size:24})
+assert.equal(clear(at(0,0),at(300,300),at(0,300),at(300,0)),false)
+assert.equal(clear(at(0,0),at(300,0),at(120,0),at(120,0)),false)
+assert.equal(clear(at(0,0),at(300,0),at(0,200),at(300,200)),true)
