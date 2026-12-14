@@ -1,0 +1,17 @@
+<!doctype html><html lang="ru"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#398ce8">
+<title>Облачные овечки</title>
+<link rel="icon" href="data:,">
+<style>
+*{margin:0}
+body{position:fixed;inset:0;display:grid;place-items:center;overflow:hidden;background:linear-gradient(#146bd6,#a2e0ff 50%,#5a9b33 73%,#2e652b)}
+body:before{content:"";position:absolute;inset:-7%;background:var(--pic) center/100% 100%;filter:blur(60px) brightness(.75);z-index:-1}
+canvas{position:absolute;width:clamp(56.28dvh,100vw,64dvh);aspect-ratio:941/1672;touch-action:none;cursor:grab;box-shadow:0 0 80px #00183030;-webkit-tap-highlight-color:transparent}
+canvas:active{cursor:grabbing}
+@media(max-aspect-ratio: 9/16){canvas{width:min(56.28dvh,125vw)}}
+</style>
+<body>
+<img hidden src="meadow.png"><img hidden src="vapor.png">
+<script src="app.js"></script>
+</body></html>
