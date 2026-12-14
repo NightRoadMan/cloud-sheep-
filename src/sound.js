@@ -170,7 +170,47 @@ export function meadowAudio(ctx){
       src.start(start)
     }
   }
+  // A rising bubble as the wool dissolves, a lower, damped bounce on grass.
+  function puff(x,size,at,rising){
+    const out=pan((x-.5)*1.16)
+    const pitch=1.12-.0016*Math.min(size,150)
+    function pop(start,length,contour,level){
+      for(const ratio of [1,2]){
+        const osc=ctx.createOscillator()
+        const gainNode=volume(out,0),gain=gainNode.gain
+        osc.frequency.setValueCurveAtTime(contour.map(f=>f*pitch*ratio),start,length)
+        gain.setValueAtTime(0,start)
+        const peak=level*(ratio===1?1:.19)
+        gain.linearRampToValueAtTime(peak,start+.008)
+        gain.exponentialRampToValueAtTime(peak*.38,start+length*.32/ratio)
+        gain.exponentialRampToValueAtTime(.0001,start+length/ratio)
+        osc.connect(gainNode)
+        osc.start(start)
+        osc.stop(start+length)
+      }
+    }
+    if(rising){
+      pop(at,.29,[280,370,565,650,665,655,630],.37)
+    }else{
+      pop(at,.28,[335,192,143,132,124,120],.46)
+      pop(at+.099,.15,[238,174,158,155],.105)
+      // A short brush of grass at contact, using the existing noise buffer.
+      const brush=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
+      brush.buffer=shower.buffer
+      filter.channelCount=1
+      filter.channelCountMode='explicit'
+      filter.type='bandpass'
+      filter.frequency.setValueAtTime(2350,at)
+      filter.frequency.exponentialRampToValueAtTime(650,at+.125)
+      const g=volume(out,0)
+      g.gain.setValueCurveAtTime([0,.52,.24,.13,.055,0],at,.125)
+      brush.connect(filter).connect(g)
+      brush.start(at,0,.13)
+    }
+  }
   return {master,bird,bleat,rain,crunch,
+    cloud:(x,size,at=ctx.currentTime)=>puff(x,size,at,true),
+    landing:(x,size,at=ctx.currentTime)=>puff(x,size,at,false),
     inhale:(x,size,at=ctx.currentTime)=>achoo(x,size,at,true),
     sneeze:(x,size,at=ctx.currentTime)=>achoo(x,size,at,false)}
 
@@ -239,5 +279,6 @@ export function soundControls(canvas){
       mix.rain.gain.setTargetAtTime(wet*.41,ctx.currentTime,.1)
       lastWet=wet
     }
-  },crunch:play('crunch'),bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
+  },cloud:play('cloud'),landing:play('landing'),
+    crunch:play('crunch'),bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
 }

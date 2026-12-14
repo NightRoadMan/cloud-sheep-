@@ -563,7 +563,10 @@ function drop(cancel=false){
     }
     a.merge=!cancel&&overCloud(a.x,a.y)
     a.drop=t
-    if(a.merge)burst(a.x,a.y,24,34)
+    if(a.merge){
+      audio.cloud?.(a.x/W,a.lamb.size)
+      burst(a.x,a.y,24,34)
+    }
     return
   }
   if(cancel||(a.detached==null&&(a.travel>20||t-a.start>.32))||a.y<665&&a.detached!=null){
@@ -655,14 +658,33 @@ let a=active
 weather.halo.visible=false
 if(a?.lamb)returnToSky(a)
 else if(a?.cloud&&a.detached!=null){
-puff.visible=true
-let {x,y,start,sx,sy}=a,k=a.drop!=null?smooth((t-a.drop)/a.duration):0
-if(a.drop!=null){x+=(a.tx-x)*k;y+=(a.ty-a.size*.72-y)*k}
-let size
-weather.halo.visible=true
-puff.position.set(x,H-y,760);puff.rotation.y=t*1.7
-puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-a.detached)*7))
-let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=a.size;meadow.release();sheep(x,a.ty,size,x>W/2?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
+  puff.visible=true
+  let {x,y}=a
+  const k=a.drop!=null?smooth((t-a.drop)/a.duration):0
+  if(a.drop!=null){
+    x+=(a.tx-x)*k
+    y+=(a.ty-a.size*.72-y)*k
+  }
+  puff.position.set(x,H-y,760)
+  puff.rotation.y=t*1.7
+  puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-a.detached)*7))
+  const h=weather.halo
+  h.visible=true
+  h.position.set(x,H-y,865)
+  h.scale.setScalar(puff.scale.x*3.6)
+  h.material.opacity=.96*(1-k)
+  if(k>=1){
+    impactAt=t
+    U.impact.value.set(x,H-a.ty,0)
+    herd.forEach(h=>h.react())
+    meadow.release()
+    sheep(x,a.ty,a.size,x>W/2?-.32:.32,t)
+    audio.landing?.(x/W,a.size)
+    burst(x,a.ty-a.size,32,42)
+    puff.visible=false
+    active=null
+  }
+}
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
 animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());nuzzle();wind.step(t,meadow.time,herd,active);render()}
