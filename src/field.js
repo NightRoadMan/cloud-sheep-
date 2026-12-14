@@ -40,9 +40,9 @@ attribute float anchor;attribute vec3 tint;attribute float bend;uniform float ti
 void main(){
 vec3 p=position;float t=time;
 float wind=sin(.016*anchor+.022*p.z-2.65*t)+.43*sin(.032*anchor-.056*p.z-3.86*t)+.1*sin(.068*anchor-5.*t);
-float dist=distance(impact.xy,p.xy);
+float dist=distance(impact.xy,vec2(anchor,572.-p.z));
 float wave=exp(-abs(dist-impact.z*315.)*.021)*exp(-impact.z*1.6);
-p.x+=(.165+.29*wind+wave*sign(p.x-impact.x))*bend;
+p.x+=(.165+.29*wind+wave*smoothstep(-45.,45.,anchor-impact.x)*2.-wave)*bend;
 p.y-=bend*(.064*wind*wind+.035*wind+.41*wave);
 color=tint*(.99+.076*wind);
 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
