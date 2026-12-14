@@ -78,7 +78,7 @@ function animateHearts(){
     m.scale.setScalar(size*(i===2?.21:.15)*smooth(a/.15)*(1-smooth((a-.61)/.39)))
   }
 }
-function sheep(x,y,size,angle,born=-50){
+function sheep(x,y,size,angle,born=-50,baby=false){
 let root=group(scene),body=group(root),head=group(body)
 root.position.set(x,H-y,y-1100);root.scale.setScalar(size)
 let shadow=glow(root,0x152204,3.68,.72,.75);shadow.position.set(.23,.015,-1.1)
@@ -86,7 +86,7 @@ let contact=glow(root,0x132305,2,.4,.8);contact.position.set(0,0,-.51)
 const {legs,eyes,ears,lids,pupils,fleece,tail,nose,smile,giggle,sprigs}=model(body,head,size>52)
 const snack=earOfWheat(head)
 let phase=rand()*6.28,curious=-10,hero=born>=0
-herd.push({...meadow.create(x,y,size,angle,born),root,body,head,nose,size,born,walk:null,fed:-10,tickled:-10,voiceUntil:-10,lastHearts:-10,
+herd.push({...meadow.create(x,y,size,angle,born,baby),landed:-10,root,body,head,nose,size,born,walk:null,fed:-10,tickled:-10,voiceUntil:-10,lastHearts:-10,
 tickle(){
   this.react()
   this.tickled=t
@@ -99,6 +99,7 @@ if(!this.flight){
   root.scale.setScalar(size)
   root.position.set(this.pos.x,H-this.pos.y-size,this.pos.y+size-1100)
 }
+fleece.detail(root.scale.x)
 nose.scale.set(.148,.108,.064)
 giggle.scale.set(1,1,1)
 pupils.forEach(p=>p.position.set(0,0,0))
@@ -314,6 +315,15 @@ if((eating||tempted)&&!flight){
     lids.forEach(e=>e.visible=since>=.28)
   }
 }
+// Compress on contact, then spring back without sliding the hooves.
+const sinceLanding=t-this.landed
+if(sinceLanding<.43&&!flight){
+  const squash=Math.sin(19*sinceLanding)*Math.exp(-8*sinceLanding)
+  body.scale.y*=1-.17*squash
+  body.scale.x*=1+.09*squash
+  body.position.y*=1-.17*squash
+  ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*.53*squash)
+}
 shadow.position.x=.23+.8*(dawn-dusk)
 shadow.position.y=.015+.095*(dusk+dawn)
 shadow.scale.set(3.68+2.1*(dawn+dusk),.72+.32*(dawn+dusk),1)
@@ -347,7 +357,7 @@ function greet(a,b,carry=null){
     h.grazing=0
     h.hug={side:h===a?dir:-dir,amount:0}
   }
-  const size=carry?Math.min(89,Math.max(58,a.size)):a.size
+  const size=carry?carry.size:a.size
   const x=carry?b.pos.x-dir*b.size*1.63:(a.pos.x+b.pos.x)*.5
   const y=H-(carry?b.pos.y:(a.pos.y+b.pos.y)*.5)+b.size*.53
   const left=(dir>0?size:b.size)*2.76,right=(dir>0?b.size:size)*2.76
@@ -379,7 +389,7 @@ function animateHugs(){
       const slot=meadow.landing(cx,H-cy+92,Math.min(39,Math.max(22,Math.min(a.size,b.size)*.52)))
       if(slot){
         meadow.release()
-        sheep(slot.tx,slot.ty,slot.size,.28,t)
+        sheep(slot.tx,slot.ty,slot.size,.28,t,true)
         burst(slot.tx,slot.ty-slot.size,24,28)
       }
     }
@@ -393,7 +403,7 @@ function nuzzle(){
       const root=h.root
       if(h===a&&carry){
         root.scale.setScalar(T.MathUtils.lerp(size,h.size,back))
-        root.position.lerp(carry,1-back)
+        root.position.lerp(carry.position,1-back)
       }
       h.nose.getWorldPosition(nose)
       const amount=h.hug.amount
@@ -500,7 +510,7 @@ function take(x,y){
   if(lamb){
     meadow.halt(lamb)
     lamb.react()
-    active={lamb,x,y,sx:x,sy:y,start:t,home:lamb.root.position.clone(),lifted:false,travel:0}
+    active={lamb,x,y,sx:x,sy:y,start:t,scale:lamb.size,lifted:false,travel:0}
   }else if(overCloud(x,y)){
     active={cloud:true,x,y,sx:x,sy:y,start:t,travel:0}
   }
@@ -526,8 +536,10 @@ function move(x,y){
     const dx=x-a.sx,dy=y-a.sy,distance=Math.hypot(dx,dy)
     a.travel+=Math.hypot(x-a.x,y-a.y)
     // Short strokes on the fleece tickle. A deliberate pull lifts the lamb.
-    if(dy<-(a.rubbing?1.55:.95)*radius||distance>(a.rubbing?2.6:1.88)*radius){
+    if(Math.abs(dy)>(a.rubbing?1.55:.95)*radius||distance>(a.rubbing?2.6:1.88)*radius){
       a.lifted=true
+      a.liftAt=t
+      a.facing=T.MathUtils.clamp(a.lamb.angle,-.52,.52)
     }else if(a.travel-distance>12||Math.abs(dx)>.36*radius){
       if(a.travel-distance>12)a.rubbing=true
       a.lamb.tickle()
@@ -557,11 +569,18 @@ function drop(cancel=false){
     if(!a.lifted){active=null;return}
     if(!cancel&&a.friend&&!a.friend.walk){
       a.lamb.flight=0
-      greet(a.lamb,a.friend,new T.Vector3(a.x,H-a.y-Math.min(89,Math.max(58,a.lamb.size)),695))
+      const size=meadow.projected(a.lamb,a.friend.pos.x,a.friend.pos.y)
+      greet(a.lamb,a.friend,{size,position:new T.Vector3(a.x,H-a.y-size,695)})
       active=null
       return
     }
     a.merge=!cancel&&overCloud(a.x,a.y)
+    if(!cancel&&!a.merge&&onGrass(a.x,a.y)){
+      a.spot=meadow.placement(a.lamb,a.x,a.y,true)
+    }
+    const root=a.lamb.root
+    a.fromX=root.position.x
+    a.fromY=H-root.position.y-root.scale.x
     a.drop=t
     if(a.merge){
       audio.cloud?.(a.x/W,a.lamb.size)
@@ -602,43 +621,82 @@ canvas.onpointerup=e=>{
 canvas.onlostpointercapture=canvas.onpointercancel=e=>{
   if(e.pointerId===pointer){pointer=null;drop(true)}
 }
-function returnToSky(a){
+// Keep the projected shadow on the field while the wool floats above it.
+const guide=glow(scene,0x172405,1,1,0)
+guide.visible=false
+function onGrass(x,y){return y>=966+112*x/W}
+function heldSize(a){
+  const {lamb,x,y}=a
+  const depth=meadow.projected(lamb,x,Math.min(y,1520))
+  const skySize=68*Math.min(1.36,Math.sqrt(W/941))*lamb.stature
+  // Keep the sheep easy to see when lifting it above the horizon.
+  return T.MathUtils.lerp(skySize,depth,smooth((y-740)/265))
+}
+function carrySheep(a,dt){
   if(!a.lifted)return
-  const {lamb,home,merge}=a,{root,size}=lamb
-  const k=a.drop==null?0:smooth((t-a.drop)/(merge?.69:.52))
-  const carry=merge?1:1-k
+  const {lamb,merge,spot}=a,{root}=lamb
   const mix=T.MathUtils.lerp
-  const x=mix(home.x,a.x,carry)
-  const y=mix(H-home.y-size,a.y,carry)-(merge?45*k:Math.sin(k*Math.PI)*58)
-  const scale=mix(size,Math.min(89,Math.max(64,size)),carry)
-  const ready=merge||overCloud(x,y)
-  const dissolve=merge?smooth(k*1.55):0
-  root.position.set(x,H-y-scale,695)
-  root.scale.setScalar(scale*(1-.97*dissolve))
-  root.position.y+=scale*.97*dissolve
-  lamb.flight=carry
+  const released=a.drop!=null
+  const progress=released?smooth((t-a.drop)/(merge?.69:spot?.38:.52)):0
+  const dissolve=merge?smooth(progress*1.55):0
+  const amount=merge?1:1-progress
+  const target=spot??lamb.pos
+  // Let the face turn towards the viewer as the sheep comes closer.
+  lamb.angle=mix(lamb.angle,a.facing,1-Math.exp(-dt*6))
+  const preview=released?spot:!a.friend&&onGrass(a.x,a.y)&&meadow.placement(lamb,a.x,a.y)
+  let x,y,scale
+  if(!released){
+    const lift=smooth((t-a.liftAt)/.15)
+    a.scale+=(heldSize(a)-a.scale)*(1-Math.exp(-dt*21))
+    scale=a.scale
+    x=mix(lamb.pos.x,a.x,lift)
+    y=mix(lamb.pos.y,Math.min(a.y,1520-scale)-.34*scale,lift)
+  }else{
+    scale=merge?a.scale:mix(a.scale,target.size,progress)
+    x=merge?a.x:mix(a.fromX,target.x,progress)
+    y=merge?a.y-45*progress:mix(a.fromY,target.y,progress)-Math.sin(progress*Math.PI)*(spot?.28*scale:58)
+  }
+  if(preview){
+    const foot=H-preview.y-preview.size
+    const ease=1-Math.exp(-dt*24)
+    if(!a.shadow)a.shadow=new T.Vector2(preview.x,foot)
+    a.shadow.x=mix(a.shadow.x,preview.x,ease)
+    a.shadow.y=mix(a.shadow.y,foot,ease)
+    guide.visible=true
+    guide.position.set(a.shadow.x,a.shadow.y,preview.y+preview.size-1101)
+    guide.scale.set(preview.size*(3.72-.3*progress),preview.size*.74,1)
+    guide.material.opacity=(.49+.25*progress)*(1-climateState.night*.55)
+  }
+  const visibleScale=scale*(1-.97*dissolve)
+  root.position.set(x,H-y-visibleScale,785)
+  root.scale.setScalar(visibleScale)
+  lamb.flight=amount
   lamb.fold=dissolve
-  if(ready){
+  if(merge||overCloud(a.x,a.y)){
     const h=weather.halo
     h.visible=true
     h.position.set(x,H-y,920)
-    h.scale.setScalar(scale*(3.4+1.9*k))
-    h.material.opacity=merge?(.22+.78*dissolve)*(1-smooth((k-.64)/.36)):.22
+    h.scale.setScalar(scale*(3.4+1.9*progress))
+    h.material.opacity=merge?(.22+.78*dissolve)*(1-smooth((progress-.64)/.36)):.22
   }
-  if(k>=1){
-    if(merge){
-      removeSheep(lamb)
-      burst(x,y,14,20)
-    }else{
-      root.position.copy(home)
-      root.scale.setScalar(size)
-      lamb.flight=0
-      lamb.react()
-      impactAt=t
-      U.impact.value.set(home.x,home.y,0)
+  if(progress<1)return
+  guide.visible=false
+  if(merge){
+    removeSheep(lamb)
+    burst(x,y,14,20)
+  }else{
+    if(spot){
+      meadow.settle(lamb,spot)
+      lamb.landed=t
+      lamb.rest=a.facing
+      audio.landing?.(spot.x/W,spot.size)
     }
-    active=null
+    lamb.flight=0
+    lamb.react()
+    impactAt=t
+    U.impact.value.set(target.x,H-target.y-target.size,0)
   }
+  active=null
 }
 function draw(now){
 t=now;U.time.value=t
@@ -656,7 +714,8 @@ meadow.tick(dt,t,active?.lamb??active?.target,removeSheep,!!active?.fly||!!activ
 food.update(herd.some(h=>canEat(h,t)))
 let a=active
 weather.halo.visible=false
-if(a?.lamb)returnToSky(a)
+guide.visible=false
+if(a?.lamb)carrySheep(a,dt)
 else if(a?.cloud&&a.detached!=null){
   puff.visible=true
   let {x,y}=a

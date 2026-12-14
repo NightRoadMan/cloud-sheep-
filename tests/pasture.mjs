@@ -167,3 +167,44 @@ assert.deepEqual(diner.pos,dinnerSpot)
 assert.ok(!diner.sleep&&!diner.grazing&&!diner.route&&!diner.leap)
 run(1,{})
 assert.equal(hill.feed(diner,hill.time),true)
+
+// Changing depth grows the same individual, keeps the requested hoof
+// position and reserves room until the landing animation is over.
+const moving=[]
+const slope=pasture(moving,()=>.41)
+function animal(x,y,size,baby=false){
+  const h={...slope.create(x,y,size,.4,-50,baby),size,born:-50,tickled:-10}
+  moving.push(h)
+  return h
+}
+const distant=animal(297,1093,34)
+const scale=slope.projected(distant,350,1350)
+assert.ok(scale>100)
+assert.ok(scale>slope.projected(distant,350,1200))
+assert.ok(scale<slope.projected(distant,350,1510))
+const oldPos={...distant.pos}
+const preview=slope.placement(distant,350,1350)
+assert.deepEqual(distant.pos,oldPos)
+const spot=slope.placement(distant,350,1350,true)
+assert.deepEqual(spot,preview)
+assert.ok(Math.abs(spot.size-scale)<.001)
+slope.settle(distant,spot)
+assert.equal(distant.size,spot.size)
+assert.equal(distant.depth,spot.y)
+assert.equal(distant.baseSize,spot.size)
+const other=animal(735,1150,34)
+const second=slope.placement(other,350,1350,true)
+assert.ok(second&&clear(spot,spot,second,second))
+slope.settle(other,second)
+const far=slope.placement(distant,297,1059,true)
+slope.settle(distant,far)
+assert.ok(Math.abs(distant.size-34)<.001)
+const youngster=animal(500,1200,27,true)
+assert.ok(slope.projected(youngster,350,1350)<scale*.7)
+slope.resize(3000)
+const wide=slope.placement(distant,1350,1350,true)
+slope.settle(distant,wide)
+assert.ok(wide.size>125)
+assert.ok(distant.baseSize<wide.size)
+slope.resize(941)
+assert.ok(distant.size>80)

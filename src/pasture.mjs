@@ -18,7 +18,8 @@ function distance2(p,a,b){
 // Test the entire path, including its endpoints. Two routes must be disjoint
 // even if one animal stops moving midway through a step.
 export function clear(a,b,c,d){
-  const gap2=((a.size+c.size)*radius)**2
+  // A sheep moving downhill grows over the course of its stride.
+  const gap2=((Math.max(a.size,b.size)+Math.max(c.size,d.size))*radius)**2
   if(distance2(a,c,d)<gap2||distance2(c,a,b)<gap2||
      distance2(b,c,d)<gap2||distance2(d,a,b)<gap2)return false
   return !(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)
@@ -33,6 +34,16 @@ export function canEat(h,now){
 export function pasture(herd,random=Math.random){
   let width=BASE
   const slope=x=>x*BASE/width
+  const zoom=()=>Math.min(1.36,Math.sqrt(width/BASE))
+  // The pasture slopes down to the right. Its projection is linear in
+  // hoof height, while drag and path coordinates refer to the body.
+  const horizon=x=>1020+slope(x)*.115
+  const sizeAt=(x,feet)=>Math.max(21,23+(feet-horizon(x))*.205)*zoom()
+  function projected(h,x,y){
+    const m=zoom()*h.stature
+    return Math.min(sizeAt(x,1520)*h.stature,Math.max(21*m,(23+(y-horizon(x))*.205)*m/(1-.205*m)))
+  }
+  const destination=(h,x,y)=>point(x,y,projected(h,x,y))
   function inside(p){
     const margin=Math.max(59,1.47*p.size)
     return p.x>=margin&&p.x<=width-margin&&p.y>=992+.128*slope(p.x)+.39*p.size&&p.y+p.size<=1520
@@ -50,7 +61,7 @@ export function pasture(herd,random=Math.random){
       h.walk=false
       h.stride=0
       h.rest=Math.max(-1.4,Math.min(1.4,h.angle))
-      const size=h.baseSize*Math.min(1.36,Math.sqrt(width/BASE))
+      const size=h.baseSize*zoom()
       const x=Math.max(64,Math.min(width-64,old.x*scale)),y=old.y+h.size
       let spot
       for(let factor of [1,.85,.67,.5,.32]){
@@ -72,10 +83,11 @@ export function pasture(herd,random=Math.random){
   let reservation=null,nextVisit=.92,lastRunner=null,insect=0
   const traits=['shy','friendly','curious','sleepy','bouncy','friendly','curious']
   let nextHug=14
-  function create(x,y,size,angle,born){
+  function create(x,y,size,angle,born,baby=false){
     const pos=point(x,y-size,size)
     const id=serial++
-    return {fed:-10,baseSize:size/Math.min(1.36,Math.sqrt(width/BASE)),trait:traits[id%traits.length],sleep:0,wakeUntil:0,scaredUntil:0,hideUntil:0,pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
+    const stature=baby?.54:Math.min(1.13,Math.max(.81,size/sizeAt(x,y)))
+    return {fed:-10,baseSize:size/zoom(),stature,trait:traits[id%traits.length],sleep:0,wakeUntil:0,scaredUntil:0,hideUntil:0,pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
       next:clock+(born<0?[.42,2.1,1.25,3.6,.85,2.05,4.25][id]??range(1,4):range(2.5,4.2)),
       grazing:born<0&&id%3!==2?1:0,route:null,leap:null,lastLeap:-100}
   }
@@ -90,7 +102,7 @@ export function pasture(herd,random=Math.random){
       for(let i=0;i<4600;i++){
         const a=i*2.399963,r=15*Math.sqrt(i)
         const px=x+r*Math.cos(a),py=y+r*Math.sin(a)*.84
-        const size=Math.min(limit,Math.max(21,(23+(py-1020-slope(px)*.115)*.205)*factor*Math.min(1.36,Math.sqrt(width/BASE))))
+        const size=Math.min(limit,Math.max(21,sizeAt(px,py)*factor))
         const p=point(px,py-size,size)
         if(inside(p)&&free(p,p)){
           reservation=p
@@ -99,6 +111,33 @@ export function pasture(herd,random=Math.random){
       }
     }
     return null
+  }
+  // Search sideways first to keep the requested depth. A preview does
+  // not reserve space until the finger lets go.
+  function placement(h,x,y,commit=false){
+    const targetX=Math.max(59,Math.min(width-59,x))
+    const foot=Math.max(horizon(targetX)+16,Math.min(1520,y+projected(h,targetX,y)))
+    for(const [factor,count] of [[1,430],[.92,530],[.84,700],[1,2450]]){
+      for(let i=0;i<count;i++){
+        const a=i*2.399963,r=14*Math.sqrt(i)
+        const px=targetX+r*Math.cos(a),py=foot+r*.46*Math.sin(a)
+        const size=sizeAt(px,py)*h.stature*factor
+        const p=point(px,py-size,size)
+        if(!inside(p)||!free(p,p,h))continue
+        if(commit)reservation=p
+        return p
+      }
+    }
+    return null
+  }
+  function settle(h,spot){
+    if(spot!==reservation)return
+    reservation=null
+    h.pos=spot
+    h.depth=spot.y
+    h.size=spot.size
+    h.baseSize=h.size/zoom()
+    halt(h)
   }
   function halt(h){
     h.wakeUntil=clock+4
@@ -149,7 +188,7 @@ export function pasture(herd,random=Math.random){
         for(const dir of [inward,-inward]){
           for(const rise of [.31,0,.64,-.27]){
             const y=Math.min(h.depth+.82*h.size,h.pos.y+rise*h.size)
-            const to=point(h.pos.x+dir*length*h.size,y,h.size)
+            const to=destination(h,h.pos.x+dir*length*h.size,y)
             if(!inside(to)||!free(h.pos,to,h)||to.x+dir*h.size*1.55>width-65||to.x+dir*h.size*1.55<65)continue
             route(h,to,false)
             const r=h.route
@@ -173,7 +212,7 @@ export function pasture(herd,random=Math.random){
       const length=h.size*range(.72,2.35)*(i<18?1:.55)
       const dx=dir*length,dy=range(-.63,.63)*length
       const y=Math.max(h.depth-h.size*.82,Math.min(h.depth+h.size*.82,h.pos.y+dy))
-      const to=point(h.pos.x+dx,y,h.size)
+      const to=destination(h,h.pos.x+dx,y)
       if(!inside(to)||!free(h.pos,to,h))continue
       route(h,to,false)
       return
@@ -222,6 +261,8 @@ export function pasture(herd,random=Math.random){
     h.step+=Math.hypot(x-h.pos.x,(y-h.pos.y)*ratio)*4.65/h.size
     h.pos.x=x
     h.pos.y=y
+    h.size=h.pos.size=r.from.size+(r.to.size-r.from.size)*progress
+    h.baseSize=h.size/zoom()
     h.stride=clamp(Math.min(u,1-u)/a)
     if(u<1)return false
     h.route=null
@@ -240,10 +281,10 @@ export function pasture(herd,random=Math.random){
     // Try a spot just uphill of a neighbour, then a clear dash to either side.
     const near=herd.filter(b=>b!==h&&!b.walk).sort((a,b)=>
       Math.abs(a.pos.x-h.pos.x)-Math.abs(b.pos.x-h.pos.x))
-    const candidates=near.map(b=>point(b.pos.x,b.pos.y-1.09*(h.size+b.size),h.size))
+    const candidates=near.map(b=>destination(h,b.pos.x,b.pos.y-1.09*(h.size+b.size)))
     const side=h.pos.x<width/2?-1:1
     for(const d of [side,-side]){
-      for(const k of [2.4,1.35,.72])candidates.push(point(h.pos.x+d*k*h.size,h.pos.y,h.size))
+      for(const k of [2.4,1.35,.72])candidates.push(destination(h,h.pos.x+d*k*h.size,h.pos.y))
     }
     for(const to of candidates){
       const gap=Math.hypot(to.x-h.pos.x,to.y-h.pos.y)
@@ -261,7 +302,7 @@ export function pasture(herd,random=Math.random){
     h.scaredUntil=clock+2.3
     const sign=Math.sign(h.pos.x-fly.x)||1
     for(const k of [2,1,.6]){
-      const to=point(h.pos.x+sign*h.size*k,h.pos.y,h.size)
+      const to=destination(h,h.pos.x+sign*h.size*k,h.pos.y)
       if(!inside(to)||!free(h.pos,to,h))continue
       route(h,to,false)
       h.route.duration=.63
@@ -319,5 +360,5 @@ export function pasture(herd,random=Math.random){
       h.grazing+=(Number(feeding)-h.grazing)*(1-Math.exp(-dt*5))
     }
   }
-  return {resize,create,halt,feed,perch,landing,tick,release(){reservation=null},get time(){return clock}}
+  return {resize,create,halt,feed,perch,landing,projected,placement,settle,tick,release(){reservation=null},get time(){return clock}}
 }

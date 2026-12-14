@@ -262,7 +262,15 @@ const opened=lipShape(.153,-.43,.105),pink=lipShape(.076,-.486,.035)
 export function model(body,head,large){
   const legs=[],eyes=[],ears=[],lids=[],pupils=[]
   const fleece=coat(body,1,.977,1.095,large)
-  fleece.add(new T.LineSegments(hairs[large?1:0],silk))
+  const fibers=new T.LineSegments(hairs[large?1:0],silk)
+  fleece.add(fibers)
+  // Reuse both meshes. Hysteresis avoids toggling as the sheep takes a step.
+  fleece.detail=size=>{
+    if(large?size>48:size<56)return
+    large=!large
+    fleece.geometry=wool[large?1:0]
+    fibers.geometry=hairs[large?1:0]
+  }
   const tail=part(body,sphere,ivory,0,.02,-1.02,.165,.17,.145)
   part(head,face,charcoal)
   for(const side of [-1,1]){
