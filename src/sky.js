@@ -5,6 +5,7 @@ let bg=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:U,vert
 uniform vec4 light,air;
 uniform vec3 seasons;
 uniform float span;
+uniform vec3 bow;
 float hash(vec2 p){
   vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
   a+=dot(a,a.yzx+33.33);
@@ -67,11 +68,13 @@ sky=mix(sky,vec3(.382,.514,.633)+.23*(1.-h),light.w*.48);
 vec3 rainbow=vec3(0.);
 float opacity=0.;
 if(air.y>0.){
-  vec2 arc=(px-vec2(span*.5,719.))/vec2(span*.503,313.);
-  float dist=length(arc);
+  // Signed distance to a circular arc keeps each colour the same
+  // thickness all the way to the horizon, even on an ultrawide screen.
+  float offset=length(px-vec2(span*.5,bow.x))-bow.y;
+  float dist=.943+offset/bow.z;
   rainbow=.56+.44*cos((dist-1.)*42.+vec3(0.,2.1,4.2));
   float band=smoothstep(.85,.901,dist)*(1.-smoothstep(.989,1.035,dist));
-  opacity=.72*air.y*band*smoothstep(.466,.544,v.y)*(1.-night*.84);
+  opacity=.72*air.y*band*smoothstep(.461,.533,v.y)*(1.-night*.84);
 }
 // The HDR sun can exceed white. Mask the disc and halo under the
 // rainbow before compositing, so its colours survive the final exposure.
@@ -84,6 +87,7 @@ col+=vec3(.11,.044,.008)*exp(-4.*length(v-vec2(.0,.51)));
 col=mix(min(col,vec3(1.)),rainbow,opacity);
 gl_FragColor=vec4(pow(col,vec3(2.2)),1.);}`}))
 bg.frustumCulled=false;scene.add(bg)
+const bow=U.bow={value:new T.Vector3()}
 const map=new T.TextureLoader().load(document.images[1].src,()=>tex.forEach(t=>t.needsUpdate=true))
 map.colorSpace=T.SRGBColorSpace
 let tex=Array.from({length:4},(_,i)=>{let m=map.clone();m.repeat.set(.5,.5);m.offset.set(i%2*.5,Math.floor(i/2)*.5);return m})
@@ -107,15 +111,24 @@ let halo=cloud(0,0,1,1,2,745)
 return {halo,cores,step(t,active,dt){
 gas.stir(t,active,dt)
 const width=U.span.value/941,spread=Math.min(1.53,Math.sqrt(width))
+const landscape=T.MathUtils.smoothstep(U.span.value,1120,2150)
+const lift=landscape*U.air.value.y
+// Fit the arc by its height above the mountains and its half chord.
+const rise=222+132*landscape
+const half=Math.min(1260,U.span.value*(.455-.10*landscape))
+const radius=(half*half+rise*rise)/(2*rise)
+bow.value.set(794+rise-radius,radius,313+57*landscape)
 for(let {s,i,w} of clouds){
  s.visible=i<Math.round(5*Math.sqrt(width))
+ s.material.opacity=(.43+i%3*.12)*(1-.78*lift)
  s.position.x=U.air.value.x*48+((i*523+t*(9+i%4*4))%(U.span.value+429))-205
  s.position.y=930+Math.min(1,width-1)*(i%3)*96+Math.sin(i*9)*51+Math.sin(i+t*.71)*8
  s.scale.x=w*(1+.1*Math.sin(t*.77+i))}
+const sx=spread*(1-.18*lift),sy=1-.23*lift
 for(let {s,x,y,w,h,i} of cores){
- s.position.x=U.span.value*.5+(x-470.5)*spread+U.air.value.x*(92+i*2)+Math.sin(t*.42)*45+Math.sin(t*.76+i*3)*14
- s.position.y=1672-y+Math.sin(t*.6+i*2)*11
- s.scale.set(w*spread*(1+.064*Math.sin(t*.67+i)),h*(1+.077*Math.cos(t*.86+i)),1)
+ s.position.x=U.span.value*.5+(x-470.5)*sx+U.air.value.x*(92+i*2)+Math.sin(t*.42)*45+Math.sin(t*.76+i*3)*14
+ s.position.y=1672-420-(y-420)*sy+118*lift+Math.sin(t*.6+i*2)*11
+ s.scale.set(w*sx*(1+.064*Math.sin(t*.67+i)),h*sy*(1+.077*Math.cos(t*.86+i)),1)
  if(active?.merge){
    const pulse=Math.sin(Math.PI*Math.min(1,(t-active.drop)/.69))
    s.scale.multiplyScalar(1+.17*pulse*Math.exp(-Math.hypot(x-active.x,y-active.y)/260))
