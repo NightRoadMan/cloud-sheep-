@@ -9,7 +9,9 @@ import {climate} from './climate'
 import {model,coat,comb} from './lamb.js'
 let W=941
 const H=1672,R=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true}),canvas=R.domElement
-document.body.append(canvas)
+const game=document.getElementById('game')
+const landscape=document.getElementById('landscape'),vapor=document.getElementById('vapor')
+game.append(canvas)
 const audio=soundControls(canvas)
 // Some mobile browsers suppress the first synthetic click after a drag.
 // Handle the touch directly, leaving mouse and keyboard clicks intact.
@@ -24,12 +26,12 @@ for(const button of document.querySelectorAll('#sound,#tilt,#time')){
 const scene=new T.Scene,cam=new T.OrthographicCamera(0,W,H,0,1,4000)
 cam.position.z=2000
 
-document.body.style.setProperty('--pic','url("'+document.images[0].src+'")')
+document.body.style.setProperty('--pic','url("'+landscape.src+'")')
 canvas.setAttribute('aria-label','Перетащите бабочку на нос овечки. Подёргайте облако или потяните его кусочек на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку. Перетащите на неё колосок, пока она не спит.')
-let U={tex:{value:new T.TextureLoader().load(document.images[0].src)},time:{value:0},impact:{value:new T.Vector3(0,0,10)}}
+let U={tex:{value:new T.Texture(landscape)},time:{value:0},impact:{value:new T.Vector3(0,0,10)}}
 U.pixel={value:1}
 U.span={value:W}
-const weather=sky(scene,U)
+const weather=sky(scene,U,vapor)
 const climateSystem=climate(scene,U,audio),climateState=climateSystem.state
 const render=lens(R,cam,scene,U)
 const cursor={at:-10,x:0,y:0}
@@ -783,4 +785,25 @@ if(n>=187.5&&n<=255){
 }
 if(n>=255&&n<256.25)drop()
 draw(t)}
-else requestAnimationFrame(function loop(ms){draw(ms*.001);requestAnimationFrame(loop)})
+
+async function start(){
+  // Reuse the decoded images for WebGL, including in the offline build.
+  await Promise.all([landscape.decode(),vapor.decode()])
+  U.tex.value.needsUpdate=true
+  const first=await new Promise(requestAnimationFrame)
+  draw(location.hash==='#film'?0:first*.001)
+  // Give the browser a frame to present the fully textured scene.
+  await new Promise(requestAnimationFrame)
+  const loader=document.getElementById('loading')
+  window.removeEventListener('error',loadFailed)
+  if(location.hash!=='#film')requestAnimationFrame(function loop(ms){
+    draw(ms*.001)
+    requestAnimationFrame(loop)
+  })
+  if(loader.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    await loader.animate([{opacity:1},{opacity:0}],{duration:380,easing:'ease-out',fill:'forwards'}).finished
+  }
+  loader.remove()
+  game.inert=false
+}
+start().catch(error=>{console.error(error);loadFailed()})

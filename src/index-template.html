@@ -25,6 +25,55 @@
 *{margin:0}
 body{position:fixed;inset:0;display:grid;place-items:center;overflow:hidden;background:linear-gradient(#146bd6,#a2e0ff 50%,#5a9b33 73%,#2e652b)}
 body:before{content:"";position:absolute;inset:-7%;background:var(--pic) center/100% 100%;filter:blur(60px) brightness(calc(.75 * var(--light,100%)));z-index:-1}
+#game{position:absolute;inset:0;display:grid;place-items:center}
+#loading{
+  --cloud:url(loader-cloud.webp);
+  --size:clamp(74px,min(36vw,30dvh),166px);
+  position:fixed;inset:0;z-index:5;overflow:hidden;touch-action:none;user-select:none;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  background:radial-gradient(circle at 14% 2%,#fffee880,transparent 36%),
+    radial-gradient(ellipse at 50% 105%,#fffbe7,transparent 36%),
+    linear-gradient(#206fd9,#3896eb 60%,#bcecff);
+  color:white;text-shadow:0 2px 5px #1259a45c;
+  font:600 clamp(17px,4.5vmin,22px)/1.4 ui-rounded,"Trebuchet MS",system-ui,sans-serif
+}
+#loading:before,#loading:after{
+  content:"";position:absolute;width:clamp(42dvh,52vw,116dvh);aspect-ratio:1.6;
+  background:var(--cloud) center/cover;filter:brightness(1.37);opacity:.87;
+  bottom:-12%;left:-16%;animation:drift 9s ease-in-out infinite alternate
+}
+#loading:after{left:auto;right:-15%;bottom:-18%;animation-delay:-5s;scale:-1 1}
+@media (orientation:portrait){
+  #loading:before{bottom:-8%;left:-32%}
+  #loading:after{bottom:-5%;right:-44%}
+}
+#jumper{
+  width:var(--size);height:var(--size);position:relative;margin-bottom:calc(var(--size)*.34);
+  background:radial-gradient(ellipse 41% 5% at 50% 96%,#237acc80,transparent)
+}
+#jumper:before{
+  content:"";position:absolute;inset:0;background:url(loader.webp) center/contain no-repeat;
+  animation:hop 1.25s infinite;transform-origin:50% 90%
+}
+#loading p{position:relative}
+#loading p:after{
+  content:"";position:absolute;left:calc(100% + .14em);bottom:.33em;
+  width:.18em;height:.18em;background:currentColor;border-radius:50%;
+  box-shadow:.37em 0,.74em 0;animation:dots 1.25s steps(3,end) infinite
+}
+@keyframes hop{
+  0%,100%{transform:scale(1.04,.94);animation-timing-function:ease-out}
+  46%{transform:translateY(-24%) rotate(-6deg);animation-timing-function:ease-in}
+  92%{transform:translateY(0);animation-timing-function:ease-out}
+}
+@keyframes dots{from{clip-path:inset(-30% 0 -30% -30%)}to{clip-path:inset(-30% -600% -30% -30%)}}
+@keyframes drift{to{transform:translate(7%,4%)}}
+#loading.failed #jumper:before{animation:none}
+#loading.failed p:after{display:none}
+#retry{position:relative;inset:auto;width:auto;margin-top:14px;padding:0 22px;border-radius:24px;font:inherit;font-size:16px}
+@media (prefers-reduced-motion:reduce){
+  #loading:before,#loading:after,#loading p:after,#jumper:before{animation:none}
+}
 canvas{position:absolute;width:clamp(56.28dvh,100vw,64dvh);aspect-ratio:941/1672;touch-action:none;cursor:grab;box-shadow:0 0 80px #00183030;-webkit-tap-highlight-color:transparent}
 canvas:active{cursor:grabbing}
 @media(max-aspect-ratio: 9/16){canvas{width:min(56.28dvh,125vw)}}
@@ -65,7 +114,13 @@ button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on
 </style>
 </head>
 <body>
-<img hidden src="meadow.png"><img hidden src="vapor.png">
+<div id="loading">
+  <div id="jumper" aria-hidden="true"></div>
+  <p role="status">Загрузка</p>
+  <button id="retry" type="button" hidden>Попробовать снова</button>
+</div>
+<main id="game" inert>
+<img hidden id="landscape" src="meadow.png" alt=""><img hidden id="vapor" src="vapor.png" alt="">
 <button id="time" type="button" aria-label="Перейти к закату" data-phase="0">
 <svg class="sun" viewBox="0 0 24 24" width="24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><circle cx="12" cy="12" r="4.4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
 <svg class="moon" viewBox="0 0 24 24" width="23" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg>
@@ -104,6 +159,20 @@ button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on
 </svg>
 </button>
 <svg id="treat" viewBox="0 0 48 48" aria-hidden="true"><use href="#stalk" transform="rotate(29 24 24)"/></svg>
+</main>
+<script>
+// Keep retry available even if the game script itself fails to start.
+function loadFailed(){
+  const loader=document.getElementById('loading')
+  if(!loader)return
+  loader.classList.add('failed')
+  loader.querySelector('p').textContent='Не удалось загрузить игру'
+  const retry=document.getElementById('retry')
+  retry.hidden=false
+  retry.onclick=()=>location.reload()
+}
+window.addEventListener('error',loadFailed)
+</script>
 <!-- Sheep calls by earthcalling, public domain. Trimmed, filtered and levelled.
 https://commons.wikimedia.org/wiki/File:Corner_of_a_sheep_field_in_summer.ogg -->
 <!--BOOT-->

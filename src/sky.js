@@ -1,6 +1,6 @@
 import {vapor} from './vapor.js'
 import * as T from 'three'
-export function sky(scene,U){
+export function sky(scene,U,vaporImage){
 let bg=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:U,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,.99,1.);}',fragmentShader:`
 uniform vec4 light,air;
 uniform vec3 seasons;
@@ -88,7 +88,7 @@ col=mix(min(col,vec3(1.)),rainbow,opacity);
 gl_FragColor=vec4(pow(col,vec3(2.2)),1.);}`}))
 bg.frustumCulled=false;scene.add(bg)
 const bow=U.bow={value:new T.Vector3()}
-const map=new T.TextureLoader().load(document.images[1].src,()=>tex.forEach(t=>t.needsUpdate=true))
+const map=new T.Texture(vaporImage)
 map.colorSpace=T.SRGBColorSpace
 let tex=Array.from({length:4},(_,i)=>{let m=map.clone();m.repeat.set(.5,.5);m.offset.set(i%2*.5,Math.floor(i/2)*.5);return m})
 let clouds=[],cores=[]

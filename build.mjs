@@ -9,8 +9,11 @@ const hash=data=>createHash('sha256').update(data).digest('hex').slice(0,12)
 const cover='cloud-sheep.jpg'
 const html=readFileSync('src/index-template.html','utf8')
   .replaceAll(cover,cover+'?v='+hash(readFileSync(cover)))
+  // The loading screen must work even while the network is stalled.
+  .replace(/url\((loader(?:-cloud)?\.webp)\)/g,(_,name)=>
+    'url(data:image/webp;base64,'+readFileSync('src/'+name).toString('base64')+')')
 const version=hash(html+app+hash(readFileSync('meadow.png'))+hash(readFileSync('vapor.png')))
-const boot=`<script src="app.js?v=${version}"></script>
+const boot=`<script defer src="app.js?v=${version}" onerror="loadFailed()"></script>
 <script>
 (()=>{
   const current='${version}'
