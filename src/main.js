@@ -7,7 +7,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 const W=941,H=1672,R=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true}),canvas=R.domElement
 document.body.append(canvas)
-const bleat=soundControls(canvas)
+const audio=soundControls(canvas)
 const scene=new T.Scene,cam=new T.OrthographicCamera(0,W,H,0,1,4000)
 cam.position.z=2000
 function resize(){let k=Math.min(1.12,devicePixelRatio*canvas.clientHeight/H);R.setSize(W*k,H*k,false)}
@@ -97,7 +97,7 @@ function animateHearts(){
   }
 }
 function sheep(x,y,size,angle,born=-50){
-let root=group(scene),body=group(root),head=group(body),legs=[],eyes=[],ears=[],brows=[]
+let root=group(scene),body=group(root),head=group(body),legs=[],eyes=[],pupils=[],ears=[],brows=[]
 root.position.set(x,H-y,y-1100);root.scale.setScalar(size)
 let shadow=glow(root,0x152204,3.68,.72,.75);shadow.position.set(.23,.015,-1.1)
 let contact=glow(root,0x132305,2,.4,.8);contact.position.set(0,0,-.51)
@@ -115,16 +115,17 @@ ball(ear,0xe28e83,side*.241,-.005,.043,.214,.092,.085)
 let eye=group(head);eye.position.set(.181*side,.042,.332);eye.rotation.y=.32*side;eyes.push(eye)
 ball(eye,0x321d2d,0,.008,0,.126,.161,.083)
 ball(eye,0xfff4dc,0,0,.013,.12,.149,.079)
-let iris=ball(eye,0x854322,-.014*side,-.002,.058,.101,.126,.065)
-ball(eye,0x190f22,-.017*side,.005,.077,.088,.111,.065)
-ball(eye,0xffffff,-.048,.056,.139,.033)
-ball(eye,0xffecd1,.022,-.047,.136,.013)
+const pupil=group(eye);pupils.push(pupil)
+let iris=ball(pupil,0x854322,-.014*side,-.002,.058,.101,.126,.065)
+ball(pupil,0x190f22,-.017*side,.005,.077,.088,.111,.065)
+ball(pupil,0xffffff,-.048,.056,.139,.033)
+ball(pupil,0xffecd1,.022,-.047,.136,.013)
 let brow=ball(head,0x311f27,side*.2,.226,.297,.084,.025,.034);brows.push(brow)
 ball(head,0xb66056,.268*side,-.109,.29,.068,.032,.035)
 }
 ball(head,dark,0,0,0,.438,.453,.396,new T.SphereGeometry(1,24,18))
 ball(head,0xba7867,0,-.198,.284,.288,.189,.211)
-ball(head,0x38202a,0,-.148,.487,.081,.046,.039)
+const nose=ball(head,0x38202a,0,-.148,.487,.081,.046,.039)
 const mouth=new T.CatmullRomCurve3([[-.101,-.246,.474],[0,-.284,.476],[.101,-.246,.474]].map(a=>new T.Vector3(...a)))
 const sprigs=group(head)
 sprigs.position.set(-.06,-.277,.487)
@@ -147,16 +148,19 @@ const lids=eyes.map(eye=>{
 for(let i=-1;i<=1;i++){
 let lock=coat(head,.205,i?.16:.195,.206,false);lock.position.set(.203*i,.366-Math.abs(i)*.022,.121+(.1*i))}
 let phase=rand()*6.28,curious=-10,hero=born>=0
-herd.push({...meadow.create(x,y,size,angle,born),root,body,head,size,born,walk:null,tickled:-10,lastHearts:-10,
+herd.push({...meadow.create(x,y,size,angle,born),root,body,head,nose,size,born,walk:null,tickled:-10,lastHearts:-10,
 tickle(){
   this.react()
   this.tickled=t
-  bleat(this.root.position.x/W,this.size)
+  audio.bleat(this.root.position.x/W,this.size)
   if(t-this.lastHearts>.76){this.lastHearts=t;affection(this)}
 },flight:0,fold:0,react(){curious=t},update(){
 if(!this.flight){
   root.position.set(this.pos.x,H-this.pos.y-size,this.pos.y+size-1100)
 }
+nose.scale.set(.081,.046,.039)
+giggle.scale.set(1,1,1)
+pupils.forEach(p=>p.position.set(0,0,0))
 angle=this.angle
 let age=t-born,f=smooth(age/.42),jump=Math.sin(Math.PI*smooth((age-.08)/.71)),q=phase+t*.93
 let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0,this.leap?smooth((meadow.time-this.leap.start)/.19):active?.lamb===this?1:0)
@@ -249,6 +253,49 @@ if(this.leap){
   body.rotation.x=0
   contact.material.opacity=.8
 }
+if(this.visit){
+  const {dir,start,land,sneeze}=this.visit
+  const u=meadow.time-sneeze
+  const watch=smooth((meadow.time-start)/.34)*(1-smooth((u-.49)/.68))
+  const perch=smooth((meadow.time-land+.61)/.61)*(1-smooth(u/.12))
+  const inhale=smooth((u+.55)/.47)*(1-smooth((u+.08)/.16))
+  const snap=smooth((u+.04)/.14)*(1-smooth((u-.1)/.29))
+  const wobble=u>0?Math.sin(u*24)*Math.exp(-u*4.6):0
+  const bounce=Math.sin(Math.PI*smooth(u/.44))
+  const gallop=this.stride*watch
+  head.rotation.y=T.MathUtils.lerp(head.rotation.y,-dir*(.15-.07*perch),watch)
+  head.rotation.x-=watch*.18+.44*inhale-.77*snap
+  head.rotation.z+=dir*(.16*perch+.32*wobble)
+  head.position.y+=.15*inhale-.23*snap
+  head.position.z+=.12*snap
+  nose.scale.set(.081,.046,.039).multiplyScalar(1+perch*(.16*Math.sin(35*t)+.34*inhale))
+  pupils.forEach((p,i)=>p.position.set((i?-1:1)*.035*perch,-.047*perch+.026*watch,0))
+  body.position.y+=.32*bounce+.12*inhale+.14*gallop*Math.abs(Math.sin(this.step))
+  body.scale.y+=.1*inhale-.14*snap
+  body.rotation.z-=dir*(.115*snap+.08*wobble)
+  shadow.material.opacity-=.25*bounce
+  ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*(.5*inhale-.71*snap+.39*wobble+.12*perch*Math.sin(21*t)))
+  legs.forEach((leg,i)=>leg.rotation.x+=(i<2?-1:1)*(.63*bounce+.3*gallop*Math.sin(this.step)))
+  if(u>-.53&&u<.31){
+    smile.visible=false
+    giggle.visible=true
+    giggle.scale.set(.57+.53*snap,.82+.48*snap,1)
+  }
+  if(u>=-.05&&u<.36){
+    eyes.forEach(e=>e.visible=false)
+    lids.forEach(e=>e.visible=true)
+  }
+  if(u>=-.44&&!this.visit.breath){
+    this.visit.breath=true
+    audio.inhale(this.pos.x/W,size)
+  }
+  if(u>=0&&!this.visit.puff){
+    this.visit.puff=true
+    const at=nose.getWorldPosition(new T.Vector3())
+    audio.sneeze(at.x/W,size)
+    burst(at.x,H-at.y,21,size*.29,dir)
+  }
+}
 }})
 }
 function removeSheep(lamb){
@@ -265,9 +312,9 @@ const puff=group(scene);coat(puff,1,1,1);glow(puff,0xfffaff,3.6,3.6,.6)
 puff.visible=false
 const wind=breeze(scene,glow,rand)
 let active=null,particles=[]
-function burst(x,y,n,s){
+function burst(x,y,n,s,dir=0){
 for(let i=0;i<n;i++){let dot=glow(scene,0xfffbe1,s*rand()+6,s*.6,1),a=rand()*6.28
-particles.push({dot,x,y,dx:Math.cos(a)*s*3*rand(),dy:(Math.sin(a)-.6)*s*2,start:t,life:.45+rand()*.65})}}
+particles.push({dot,x,y,dx:dir?dir*s*(2+rand()*4):Math.cos(a)*s*3*rand(),dy:dir?s*(rand()*4-1):(Math.sin(a)-.6)*s*2,start:t,life:.45+rand()*.65})}}
 function point(e){let b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]}
 function overCloud(x,y){
   return weather.cores.some(({s})=>Math.hypot((x-s.position.x)/s.scale.x,(H-y-s.position.y)/s.scale.y)<.44)
@@ -412,7 +459,7 @@ puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-start)*6))
 let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=a.size;meadow.release();sheep(x,a.ty,size,x>500?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
-animateHearts();wind(t);U.impact.value.z=t-impactAt;weather.step(t,active);herd.forEach(h=>h.update());render()}
+animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active);herd.forEach(h=>h.update());wind(t,meadow.time,herd.find(h=>h.visit));render()}
 if(location.hash=="#film")window.frame=n=>{t=n/30;if(n>=32&&n<33.25)take(410,470);if(n>=32&&n<=96){let u=smooth((n-32)/64);move(410+110*Math.sin(6*u)+20*u,470+905*u)}if(n>=96&&n<97.25)drop()
 if(n>=187.5&&n<188.75)take(herd.at(-1).pos.x,herd.at(-1).pos.y)
 if(n>=187.5&&n<=255){

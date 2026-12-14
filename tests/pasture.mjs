@@ -53,3 +53,31 @@ const at=(x,y)=>({x,y,size:24})
 assert.equal(clear(at(0,0),at(300,300),at(0,300),at(300,0)),false)
 assert.equal(clear(at(0,0),at(300,0),at(120,0),at(120,0)),false)
 assert.equal(clear(at(0,0),at(300,0),at(0,200),at(300,200)),true)
+
+// Follow successive butterflies, interrupt a run and let the next one finish.
+const flock=[]
+let state=177
+const garden=pasture(flock,()=> (state=state*16807%2147483647)/2147483647)
+for(const [x,y,s] of [[151,1316,82],[685,1420,92]]){
+  flock.push({...garden.create(x,y,s,.6,-50),size:s,born:-50,tickled:-50})
+}
+let interrupted=false,perched=false,finished=false
+const insects=new Set()
+for(let i=1;i<=60*36;i++){
+  garden.tick(1/60,i/60,null,()=>assert.fail())
+  const runners=flock.filter(h=>h.visit)
+  assert.ok(runners.length<=1)
+  const h=runners[0]
+  if(!h)continue
+  const v=h.visit
+  insects.add(v.insect)
+  if(!interrupted&&garden.time>v.start+.4){
+    garden.halt(h)
+    assert.ok(!h.visit&&!h.route)
+    interrupted=true
+  }else if(garden.time>v.land&&garden.time<v.sneeze){
+    assert.ok(!h.route&&!h.leap)
+    perched=true
+  }else if(garden.time>v.sneeze)finished=true
+}
+assert.ok(interrupted&&perched&&finished&&insects.size===2)

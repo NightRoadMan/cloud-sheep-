@@ -105,13 +105,47 @@ export function meadowAudio(ctx){
     src.stop(at+d+.01)
     nextVoice=at+d+.1
   }
-  return {master,bird,bleat}
+  // A rising intake of breath, then a short noisy attack and a descending "oo".
+  function achoo(x,size,at,breath){
+    const out=pan((x-.5)*1.15)
+    const pitch=(1.2-.0029*size)*between(.97,1.04)
+    function envelope(curve,length){
+      const gain=volume(out,0)
+      gain.gain.setValueCurveAtTime(curve,at,length)
+      return gain
+    }
+    const air=ctx.createBufferSource()
+    air.buffer=ctx.createBuffer(1,14400,24000)
+    const samples=air.buffer.getChannelData(0)
+    for(let i=0;i<samples.length;i++)samples[i]=between(-1,1)
+    const filter=ctx.createBiquadFilter()
+    filter.type='bandpass'
+    filter.Q.value=.82
+    filter.frequency.setValueAtTime(breath?800:5100,at)
+    filter.frequency.exponentialRampToValueAtTime(breath?2600:950,at+.29)
+    const hiss=breath?[0,.03,.11,.19,.27,.16,0]:[0,.97,.84,.38,.16,.055,0]
+    air.connect(filter).connect(envelope(hiss,breath?.35:.245))
+    air.start(at)
+    const contour=breath?[238,327,369,449,490,455]:[386,612,770,547,410,342,266,304]
+    const tone=breath?[0,.017,.068,.12,.082,0]:[0,.044,.19,.31,.23,.14,.066,0]
+    for(const harmon of [1,2,3]){
+      const voice=ctx.createOscillator(),length=breath?.34:.39
+      voice.frequency.setValueCurveAtTime(contour.map(v=>v*harmon*pitch),at,length)
+      voice.connect(envelope(tone.map(v=>v/harmon**1.7),length))
+      voice.start(at)
+      voice.stop(at+length)
+    }
+  }
+  return {master,bird,bleat,
+    inhale:(x,size,at=ctx.currentTime)=>achoo(x,size,at,true),
+    sneeze:(x,size,at=ctx.currentTime)=>achoo(x,size,at,false)}
+
 }
 
 export function soundControls(canvas){
   const button=document.querySelector('#sound')
   const Audio=window.AudioContext||window.webkitAudioContext
-  if(!Audio){button.hidden=true;return ()=>{}}
+  if(!Audio){button.hidden=true;return {bleat(){},inhale(){},sneeze(){}}}
   let ctx,mix,muted=false,nextSong=0
   try{muted=localStorage.getItem('meadow-muted')==='yes'}catch{}
   function update(){
@@ -161,5 +195,8 @@ export function soundControls(canvas){
     else if(ctx)start()
   })
   update()
-  return (x,size)=>{if(mix&&!muted&&!document.hidden)mix.bleat(x,size)}
+  const play=name=>(x,size)=>{
+    if(mix&&!muted&&!document.hidden)mix[name](x,size)
+  }
+  return {bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
 }

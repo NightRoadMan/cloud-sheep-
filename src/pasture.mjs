@@ -32,13 +32,13 @@ function end(h){
 }
 export function pasture(herd,random=Math.random){
   const range=(a,b)=>a+(b-a)*random()
-  let nextExit=0,nextLeap=2.4,clock=0,serial=0
-  let reservation=null
+  let nextExit=0,nextLeap=6.4,clock=0,serial=0
+  let reservation=null,nextVisit=.92,lastRunner=null,insect=0
   function create(x,y,size,angle,born){
     const pos=point(x,y-size,size)
     const id=serial++
     return {pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
-      next:clock+(born<0?[.42,2.1,1.25,3.6,.85,.23,4.25][id]??range(1,4):range(2.5,4.2)),
+      next:clock+(born<0?[.42,2.1,1.25,3.6,.85,2.05,4.25][id]??range(1,4):range(2.5,4.2)),
       grazing:born<0&&id%3!==2?1:0,route:null,leap:null,lastLeap:-100}
   }
   function free(from,to,ignore){
@@ -63,6 +63,7 @@ export function pasture(herd,random=Math.random){
     return null
   }
   function halt(h){
+    h.visit=null
     if(h.route)h.rest=h.angle
     h.route=null
     h.stride=0
@@ -79,6 +80,35 @@ export function pasture(herd,random=Math.random){
       length,duration:length/speed+.35}
     h.walk=exit
     h.rest=heading
+  }
+  // Reserve the whole run before the butterfly invites a sheep to follow.
+  function invite(available){
+    if(clock<nextVisit)return
+    const score=h=>h.size+((h.pos.x<WIDTH/2)===(!insect)?30:0)-(lastRunner===h?65:0)
+    const options=available.filter(h=>!h.walk).sort((a,b)=>score(b)-score(a))
+    for(const h of options){
+      const inward=h.pos.x<WIDTH/2?1:-1
+      for(const length of [2.65,2.2,1.6,1.1, .8]){
+        for(const dir of [inward,-inward]){
+          for(const rise of [.31,0,.64,-.27]){
+            const y=Math.min(h.depth+.82*h.size,h.pos.y+rise*h.size)
+            const to=point(h.pos.x+dir*length*h.size,y,h.size)
+            if(!inside(to)||!free(h.pos,to,h)||to.x+dir*h.size*1.55>WIDTH-65||to.x+dir*h.size*1.55<65)continue
+            route(h,to,false)
+            const r=h.route
+            r.rotate=.66+Math.abs(r.turn)*.12
+            r.duration=r.length/(h.size*2.85)+.32
+            const arrive=clock+r.rotate*.77+r.duration
+            h.visit={dir,insect,start:clock,arrive,land:arrive+.88,sneeze:arrive+2.38}
+            lastRunner=h
+            insect=1-insect
+            nextVisit=h.visit.sneeze+range(5.8,10.6)
+            return
+          }
+        }
+      }
+    }
+    nextVisit=clock+.65
   }
   function wander(h){
     for(let i=0;i<32;i++){
@@ -140,23 +170,29 @@ export function pasture(herd,random=Math.random){
     h.route=null
     h.next=clock+range(2.15,4.95)
     h.rest=Math.max(-1.48,Math.min(1.48,h.angle))*.74
+    if(h.visit){
+      h.rest=.69*h.visit.dir
+      h.next=h.visit.sneeze+range(2.5,3.9)
+    }
     return h.walk
   }
   function tick(dt,now,held,remove){
     clock+=dt
-    const available=herd.filter(h=>!h.walk&&h!==held&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55)
+    const available=herd.filter(h=>!h.walk&&h!==held&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55)
     depart(available)
-    skip(available)
+    invite(available)
+    skip(available.filter(h=>!h.visit))
     for(const h of [...herd]){
       if(held===h)continue
+      if(h.visit&&clock>=h.visit.sneeze+1.38)h.visit=null
       if(h.leap&&clock-h.leap.start>=1.08)h.leap=null
       if(h.route){
         if(advance(h)){remove(h);continue}
       }else{
         h.angle+=(h.rest-h.angle)*(1-Math.exp(-dt*3))
-        if(clock>=h.next&&available.includes(h)&&!h.leap)wander(h)
+        if(clock>=h.next&&available.includes(h)&&!h.leap&&!h.visit)wander(h)
       }
-      const feeding=!h.leap&&!h.route&&clock<h.next-.42
+      const feeding=!h.visit&&!h.leap&&!h.route&&clock<h.next-.42
       h.grazing+=(Number(feeding)-h.grazing)*(1-Math.exp(-dt*5))
     }
   }
