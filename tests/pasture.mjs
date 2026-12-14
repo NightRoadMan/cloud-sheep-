@@ -98,3 +98,43 @@ for(let i=0;i<17;i++)field.tick(.1,3+i*.1,null,()=>assert.fail())
 assert.ok(field.time>stop&&lamb.visit&&!lamb.route)
 field.halt(lamb)
 assert.equal(lamb.visit,null)
+
+// A shower must not invalidate a reserved path. After rain the flock can
+// settle to sleep, and a manual interaction can wake a single animal.
+const group=[]
+let weatherSeed=623
+const hill=pasture(group,()=> (weatherSeed=weatherSeed*16807%2147483647)/2147483647)
+for(const [x,y,size] of [[95,1042,24],[297,1093,34],[627,1141,27],[811,1178,34],[449,1213,47],[151,1316,82],[685,1420,92]]){
+  group.push({...hill.create(x,y,size,.6,-50),size,born:-50,tickled:-50})
+}
+function run(seconds,world){
+  for(let i=0;i<seconds*30;i++){
+    hill.tick(1/30,hill.time,null,()=>assert.fail(),false,world)
+    for(const [j,h] of group.entries()){
+      for(const b of group.slice(0,j)){
+        assert.ok(clear(h.pos,h.pos,b.pos,b.pos),'Crowding during a change of weather')
+      }
+    }
+  }
+}
+assert.equal(new Set(group.map(h=>h.trait)).size,5)
+run(.8,{})
+run(.2,{rain:1})
+assert.ok(group.some(h=>h.hideUntil>hill.time&&h.route))
+run(7,{rain:1})
+run(7,{night:1})
+assert.ok(group.every(h=>h.sleep>.98&&!h.route&&!h.visit&&!h.leap))
+hill.halt(group[2])
+run(1,{night:1})
+assert.equal(group[2].sleep,0)
+assert.ok(group[4].sleep>.98)
+run(6,{})
+assert.ok(group.every(h=>h.trait==='sleepy'||h.sleep<.01))
+const baby=hill.landing(460,1260,30)
+assert.ok(baby&&baby.size<=30)
+hill.release()
+for(let i=0;i<8;i++){
+  run(6,{rain:1})
+  run(7,{night:1})
+  run(11,{flies:[{...group[0].pos}]})
+}

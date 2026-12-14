@@ -4,7 +4,8 @@ import {breeze} from './breeze'
 import {sky} from './sky'
 import {field,lens} from './field'
 import * as T from 'three'
-import {model,coat} from './lamb.js'
+import {climate} from './climate'
+import {model,coat,comb} from './lamb.js'
 const W=941,H=1672,R=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true}),canvas=R.domElement
 document.body.append(canvas)
 const audio=soundControls(canvas)
@@ -15,7 +16,12 @@ onresize=resize;resize()
 document.body.style.setProperty('--pic','url("'+document.images[0].src+'")')
 canvas.setAttribute('aria-label','Перетащите бабочку на нос овечки. Подёргайте облако или потяните его кусочек на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку.')
 let U={tex:{value:new T.TextureLoader().load(document.images[0].src)},time:{value:0},impact:{value:new T.Vector3(0,0,10)}}
-const weather=sky(scene,U),render=lens(R,cam,scene)
+U.pixel={value:1}
+const weather=sky(scene,U)
+const climateSystem=climate(scene,U,audio),climateState=climateSystem.state
+const render=lens(R,cam,scene,U)
+const cursor={at:-10,x:0,y:0}
+const stroke={x:0,y:0,r:1,pressure:0}
 scene.add(new T.HemisphereLight(0xfffaff,0xa0a2da,1.85))
 function light(c,i,x,y,z){let l=new T.DirectionalLight(c,i);l.position.set(x,y,z);scene.add(l)}
 light(0xffe5ba,2.25,-4,5,1);light(0xfffadc,3,-2,3,-4);light(0xb6cdff,.6,3,2,1)
@@ -84,7 +90,8 @@ pupils.forEach(p=>p.position.set(0,0,0))
 angle=this.angle
 let age=t-born,f=smooth(age/.42),jump=Math.sin(Math.PI*smooth((age-.08)/.71)),q=phase+t*.93
 let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0,this.leap?smooth((meadow.time-this.leap.start)/.19):active?.lamb===this?1:0)
-let graze=this.grazing*(1-look)*(.97+.03*Math.sin(5*q))
+const tracked=this.trait==='curious'?smooth((t-cursor.at-1.5)/.9):1
+let graze=this.grazing*(1-look)*tracked*(.97+.03*Math.sin(5*q))
 let chew=Math.sin(13*t+phase)
 body.position.y=.72+.596*f+jump*.57+.016*Math.sin(3*q)
 body.scale.y=1-.27*Math.sin(f*Math.PI)+jump*.12-.077*Math.exp(-Math.pow((age-.81)*16,2))
@@ -218,6 +225,62 @@ if(this.visit){
     burst(at.x,H-at.y,21,size*.29,dir)
   }
 }
+const {tilt,rain,dusk,dawn,night}=climateState
+const nap=this.sleep
+const friendly=this.hug
+const interested=this.trait==='curious'&&t-cursor.at<2.4&&!flight&&nap<.05&&!this.visit&&!friendly
+if(interested){
+  const gaze=Math.max(0,1-smooth((t-cursor.at-1.5)/.9))
+  const yaw=T.MathUtils.clamp((cursor.x-root.position.x)/340,-1,1)
+  const pitch=T.MathUtils.clamp((cursor.y-this.pos.y)/460,-1,1)
+  head.rotation.y+=gaze*.53*yaw
+  head.rotation.x+=gaze*.31*pitch
+  pupils.forEach(p=>p.position.set(.017*gaze*yaw,-.014*gaze*pitch,0))
+}
+if(!flight&&!friendly&&!this.visit&&!this.leap){
+  const balance=(1-nap)*tilt
+  const startle=rain*.6+Number(meadow.time<this.scaredUntil)
+  body.rotation.z-=balance*.17
+  head.rotation.z+=balance*.32
+  body.position.y+=(.07*Math.abs(balance)+.055*startle)*Math.abs(Math.sin(8*q))
+  legs.forEach((leg,i)=>{
+    const step=(i===1||i===2?-1:1)*Math.sin(14*t+phase)
+    leg.rotation.z+=.19*balance
+    leg.scale.y*=1-.22*Math.max(0,step)*Math.abs(balance)
+  })
+  ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*startle*(.35+.16*Math.sin(19*t)))
+  head.rotation.x-=startle*.13
+}
+if(nap>.001){
+  body.position.y-=nap*(.512+.024*Math.cos(q*2))
+  body.scale.y*=1-nap*(.095+.012*Math.cos(q*2))
+  head.rotation.x+=nap*.5
+  head.rotation.z-=nap*.36
+  head.rotation.y+=nap*(angle>0?-1:1)*.7
+  head.position.y-=.35*nap
+  head.position.z-=.18*nap
+  legs.forEach(l=>l.scale.y*=1-.93*nap)
+}
+const hug=friendly?.amount||0
+if(hug>0){
+  const side=friendly.side
+  const mix=T.MathUtils.lerp
+  body.rotation.y=mix(body.rotation.y,side*1.39,hug)
+  body.rotation.z*=1-hug
+  head.rotation.set(mix(head.rotation.x,-.055+.09*Math.sin(9*t)*side,hug),
+    mix(head.rotation.y,-side*.11,hug),mix(head.rotation.z,.12*side,hug))
+  head.position.y=mix(head.position.y,.32,hug)
+  head.position.z=mix(head.position.z,.94,hug)
+  sprigs.visible=false
+}
+if(nap>.45||hug>.48){
+  eyes.forEach(e=>e.visible=false)
+  lids.forEach(e=>e.visible=true)
+}
+shadow.position.x=.23+.8*(dawn-dusk)
+shadow.position.y=.015+.095*(dusk+dawn)
+shadow.scale.set(3.68+2.1*(dawn+dusk),.72+.32*(dawn+dusk),1)
+shadow.material.opacity*=1-.62*night-.39*rain
 }})
 }
 function removeSheep(lamb){
@@ -234,16 +297,88 @@ let active=null,particles=[]
 function burst(x,y,n,s,dir=0){
 for(let i=0;i<n;i++){let dot=glow(scene,0xfffbe1,s*rand()+6,s*.6,1),a=rand()*6.28
 particles.push({dot,x,y,dx:dir?dir*s*(2+rand()*4):Math.cos(a)*s*3*rand(),dy:dir?s*(rand()*4-1):(Math.sin(a)-.6)*s*2,start:t,life:.45+rand()*.65})}}
+// Keep both pasture reservations intact during a greeting. Blend the two
+// actual animated nose positions towards a shared contact, even at unequal sizes.
+const hugs=[]
+let childCount=0
+function greet(a,b,carry=null){
+  if(a.hug||b.hug||a.walk||b.walk||(!carry&&active))return
+  const dir=carry?(b.pos.x>W/2?1:-1):Math.sign(b.pos.x-a.pos.x)||1
+  for(const h of [a,b]){
+    meadow.halt(h)
+    h.react()
+    h.grazing=0
+    h.hug={side:h===a?dir:-dir,amount:0}
+  }
+  const size=carry?Math.min(89,Math.max(58,a.size)):a.size
+  const x=carry?b.pos.x-dir*b.size*1.63:(a.pos.x+b.pos.x)*.5
+  const y=H-(carry?b.pos.y:(a.pos.y+b.pos.y)*.5)+b.size*.53
+  const left=(dir>0?size:b.size)*2.76,right=(dir>0?b.size:size)*2.76
+  const cx=T.MathUtils.clamp(x,left+8,W-right-8)
+  const cy=Math.max(y,Math.max(size,b.size)*1.54+128)
+  hugs.push({a,b,start:t,carry,size,cx,cy,met:false})
+}
+function animateHugs(){
+  for(let i=hugs.length-1;i>=0;i--){
+    const h=hugs[i],{a,b,carry,cx,cy,size}=h
+    const age=t-h.start
+    const approach=smooth(age/.52),back=smooth((age-1.63)/.68)
+    const amount=approach*(1-back)
+    for(const lamb of [a,b])lamb.hug.amount=amount
+    if(age>.51&&!h.met){
+      h.met=true
+      affection({size:Math.max(size,b.size),root:{position:{x:cx,y:cy-size*.98}}})
+      audio.bleat(cx/W,size)
+    }
+    if(age<2.31)continue
+    hugs.splice(i,1)
+    for(const lamb of [a,b]){
+      lamb.hug=null
+      lamb.root.scale.setScalar(lamb.size)
+      meadow.halt(lamb)
+      lamb.react()
+    }
+    if(carry&&!active&&herd.length<11&&++childCount%3===1){
+      const slot=meadow.landing(cx,H-cy+92,Math.min(39,Math.max(22,Math.min(a.size,b.size)*.52)))
+      if(slot){
+        meadow.release()
+        sheep(slot.tx,slot.ty,slot.size,.28,t)
+        burst(slot.tx,slot.ty-slot.size,24,28)
+      }
+    }
+  }
+}
+function nuzzle(){
+  const nose=new T.Vector3()
+  for(const {a,b,start,carry,size,cx,cy} of hugs){
+    const back=smooth((t-start-1.63)/.68)
+    for(const h of [a,b]){
+      const root=h.root
+      if(h===a&&carry){
+        root.scale.setScalar(T.MathUtils.lerp(size,h.size,back))
+        root.position.lerp(carry,1-back)
+      }
+      h.nose.getWorldPosition(nose)
+      const amount=h.hug.amount
+      root.position.x+=(cx-nose.x)*amount
+      root.position.y+=(cy+Math.sin(t*10)*2*h.hug.side-nose.y)*amount
+      root.position.z+=(630-root.position.z)*amount
+      if(amount>.03||h===a&&carry&&back<.95){
+        for(const part of root.children)if(part.isSprite)part.visible=false
+      }
+    }
+  }
+}
 function point(e){let b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]}
 function overCloud(x,y){
   return weather.cores.some(({s})=>Math.hypot((x-s.position.x)/s.scale.x,(H-y-s.position.y)/s.scale.y)<.44)
 }
-function pickSheep(x,y){
+function pickSheep(x,y,ignore){
   const center=new T.Vector3()
   let nearest=null,best=-Infinity
   // Make even a distant lamb easy to pick up with a fingertip.
   for(const lamb of herd){
-    if(lamb.walk)continue
+    if(lamb.walk||lamb.hug||lamb===ignore)continue
     for(const part of [lamb.body,lamb.head]){
       part.getWorldPosition(center)
       const d=Math.hypot(center.x-x,center.y-H+y)
@@ -260,7 +395,7 @@ function offerButterfly(a,x,y){
   const point=new T.Vector3()
   let best=Infinity,target=null
   for(const h of herd){
-    if(h.walk||t-h.born<.45)continue
+    if(h.walk||h.hug||t-h.born<.45)continue
     // Include the head as well as the nose. Hold the selection as the sheep
     // lifts its face from the grass and moves away from the original touch.
     h.nose.getWorldPosition(point)
@@ -279,7 +414,11 @@ function offerButterfly(a,x,y){
   }
   a.target=target
 }
+function follow(x,y){
+  Object.assign(cursor,{x,y,at:t})
+}
 function take(x,y){
+  follow(x,y)
   if(active)return
   const fly=wind.grab(x,y)
   if(fly){
@@ -303,13 +442,18 @@ function move(x,y){
   if(a.fly)offerButterfly(a,x,y)
   if(a.cloud){
     a.travel+=Math.hypot(x-a.x,y-a.y)
-    if(a.detached==null&&y>665&&y-a.sy>110){
+    if(a.detached==null&&!a.rain&&y<665&&a.travel-Math.hypot(x-a.sx,y-a.sy)>120){
+      a.rain=true
+      climateSystem.shower()
+    }
+    if(!a.rain&&a.detached==null&&y>665&&y-a.sy>110){
       a.detached=t
       burst(x,y,12,23)
     }
   }
   if(a.lamb&&!a.lifted){
     const radius=Math.max(48,a.lamb.size)
+    Object.assign(stroke,{x,y:H-y,r:radius*.63,pressure:1})
     const dx=x-a.sx,dy=y-a.sy,distance=Math.hypot(dx,dy)
     a.travel+=Math.hypot(x-a.x,y-a.y)
     // Short strokes on the fleece tickle. A deliberate pull lifts the lamb.
@@ -319,6 +463,14 @@ function move(x,y){
       if(a.travel-distance>12)a.rubbing=true
       a.lamb.tickle()
     }
+  }
+  if(a.lifted){
+    const target=pickSheep(x,y,a.lamb)
+    if(target&&target!==a.friend){
+      meadow.halt(target)
+      target.react()
+    }
+    a.friend=target
   }
   Object.assign(a,{x,y})
 }
@@ -334,6 +486,12 @@ function drop(cancel=false){
   }
   if(a.lamb){
     if(!a.lifted){active=null;return}
+    if(!cancel&&a.friend&&!a.friend.walk){
+      a.lamb.flight=0
+      greet(a.lamb,a.friend,new T.Vector3(a.x,H-a.y-Math.min(89,Math.max(58,a.lamb.size)),695))
+      active=null
+      return
+    }
     a.merge=!cancel&&overCloud(a.x,a.y)
     a.drop=t
     if(a.merge)burst(a.x,a.y,24,34)
@@ -360,7 +518,11 @@ canvas.onpointerdown=e=>{
   take(...point(e))
   if(active){pointer=e.pointerId;canvas.setPointerCapture(pointer)}
 }
-canvas.onpointermove=e=>{if(e.pointerId===pointer)move(...point(e))}
+canvas.onpointermove=e=>{
+  const [x,y]=point(e)
+  follow(x,y)
+  if(e.pointerId===pointer)move(x,y)
+}
 canvas.onpointerup=e=>{
   if(e.pointerId!==pointer)return
   move(...point(e));pointer=null;drop()
@@ -410,7 +572,15 @@ function draw(now){
 t=now;U.time.value=t
 const dt=lastTime===null?0:Math.min(.25,Math.max(0,t-lastTime))
 lastTime=t
-meadow.tick(dt,t,active?.lamb??active?.target,removeSheep,!!active?.fly)
+climateSystem.step(dt)
+U.pixel.value=canvas.width/W
+stroke.pressure*=Math.exp(-dt*4.6)
+comb(stroke.x,stroke.y,stroke.r,stroke.pressure,t,climateState.tilt)
+animateHugs()
+climateState.flies=wind.butterflies.map(({insect:{position:p}})=>({x:p.x,y:H-p.y}))
+climateState.onHug=greet
+climateState.partner=active?.friend
+meadow.tick(dt,t,active?.lamb??active?.target,removeSheep,!!active?.fly,climateState)
 let a=active
 weather.halo.visible=false
 if(a?.lamb)returnToSky(a)
@@ -425,7 +595,7 @@ puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-a.detached)*7))
 let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=a.size;meadow.release();sheep(x,a.ty,size,x>500?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
-animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());wind.step(t,meadow.time,herd,active);render()}
+animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());nuzzle();wind.step(t,meadow.time,herd,active);render()}
 if(location.hash=="#film")window.frame=n=>{t=n/30;if(n>=32&&n<33.25)take(410,470);if(n>=32&&n<=96){let u=smooth((n-32)/64);move(410+110*Math.sin(6*u)+20*u,470+905*u)}if(n>=96&&n<97.25)drop()
 if(n>=187.5&&n<188.75)take(herd.at(-1).pos.x,herd.at(-1).pos.y)
 if(n>=187.5&&n<=255){

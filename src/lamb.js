@@ -43,6 +43,24 @@ function satin(shade){
       }`
   })
 }
+// Wool and its fine guard hairs share the same displaced surface.
+const fluff={stroke:{value:new T.Vector4(0,0,0,0)},gust:{value:new T.Vector2()}}
+export function comb(x,y,r,pressure,time,tilt){
+  fluff.stroke.value.set(x,y,r,pressure)
+  fluff.gust.value.set(time,tilt)
+}
+const bend=`
+  varying float pressure;
+  uniform vec4 stroke;
+  uniform vec2 gust;
+  vec3 softSurface(vec3 p){
+    vec3 world=(modelMatrix*vec4(p,1.)).xyz;
+    float press=stroke.w*exp(-dot(world.xy-stroke.xy,world.xy-stroke.xy)/(stroke.z*stroke.z+.01));
+    pressure=press;
+    float ripple=sin(p.y*11.+gust.x*3.)*.008+.009*gust.y;
+    return p*(1.-.24*press)+vec3(ripple*p.y,.006*sin(gust.x*3.+world.x*.04),0.);
+  }
+`
 const porcelain=satin(`
   float valley=1.-smoothstep(.824,.993,length(local));
   float contact=exp(-4.0*dot(local-vec3(0.,.34,1.),local-vec3(0.,.34,1.)));
@@ -51,6 +69,12 @@ const porcelain=satin(`
   col-=valley*.19+contact*.204;
   col=min(col,vec3(.93))+.079*(1.-exp(-max(vec3(0.),col-.93)*10.));
 `)
+porcelain.uniforms=fluff
+porcelain.vertexShader=bend+porcelain.vertexShader.replace('vec4(position,1.)','vec4(softSurface(position),1.)')
+porcelain.fragmentShader='varying float pressure;'+porcelain.fragmentShader.replace(
+  'vec3 n=normalize(N);',
+  'vec3 n=normalize(N+vec3(dFdx(pressure),dFdy(pressure),0.)*8.);'
+).replace('max(col,vec3(0.))','max(col*(1.-.16*pressure),vec3(0.))')
 const ivory=satin(`
   col=vec3(.913,.915,.953)+key*.091+n.y*.023+vec3(.096,.051,.003)*warm+rim*.065;
 `)
@@ -104,6 +128,51 @@ function woolShape(segments){
   return geo
 }
 const wool=[woolShape(56),woolShape(112)]
+function fur(surface,count){
+  const samples=[],directions=[],strand=[]
+  const {position,normal}=surface.attributes
+  for(let i=0;i<count;i++){
+    const n=Math.floor((.01+i*.61803399)%1*position.count)
+    const p=new V().fromBufferAttribute(position,n)
+    const dir=new V().fromBufferAttribute(normal,n)
+    const twist=Math.sin(i*337.1)
+    const tangent=new V(Math.cos(i*33.),twist,Math.sin(i*33.)).cross(dir).normalize()
+    p.addScaledVector(tangent,.038*twist)
+    for(const u of [0,.5,.5,1]){
+      const v=p.clone().addScaledVector(dir,(.059+.031*twist)*u-.009)
+      v.addScaledVector(tangent,.022*Math.sin(3.9*u))
+      samples.push(...v.toArray())
+      directions.push(...dir.toArray())
+      strand.push(u,twist)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(samples,3))
+  g.setAttribute('normal',new T.Float32BufferAttribute(directions,3))
+  g.setAttribute('strand',new T.Float32BufferAttribute(strand,2))
+  return g
+}
+const hairs=[fur(wool[0],420),fur(wool[1],2400)]
+const silk=new T.ShaderMaterial({
+  uniforms:fluff,transparent:true,depthWrite:false,
+  vertexShader:bend+`
+    attribute vec2 strand;varying vec4 color;
+    void main(){
+      float u=strand.x;
+      vec3 n=normalize(normalMatrix*normal);
+      vec3 p=(modelViewMatrix*vec4(softSurface(position),1.)).xyz;
+      float wind=.032*sin(gust.x*4.+position.y*12.+strand.y)+.07*gust.y;
+      p.x+=length(modelMatrix[0].xyz)*wind*u*u;
+      float key=dot(n,vec3(-.52,.84,.3));
+      float edge=1.-abs(n.z);
+      vec3 hue=vec3(.8,.79,.84)+key*.23+vec3(.22,.17,.09)*edge+strand.y*.042;
+      color=vec4(hue,(.125+.59*edge*edge)*(1.-u*.82));
+      gl_Position=projectionMatrix*vec4(p,1.);
+    }`,
+  fragmentShader:`
+    varying vec4 color;
+    void main(){gl_FragColor=vec4(pow(max(color.rgb,vec3(0.)),vec3(2.2)),color.a);}`
+})
 export function coat(parent,w,h,d,large=true){
   return part(parent,wool[large?1:0],porcelain,0,0,0,w,h,d)
 }
@@ -193,6 +262,7 @@ const opened=lipShape(.153,-.43,.105),pink=lipShape(.076,-.486,.035)
 export function model(body,head,large){
   const legs=[],eyes=[],ears=[],lids=[],pupils=[]
   const fleece=coat(body,1,.977,1.095,large)
+  fleece.add(new T.LineSegments(hairs[large?1:0],silk))
   const tail=part(body,sphere,ivory,0,.02,-1.02,.165,.17,.145)
   part(head,face,charcoal)
   for(const side of [-1,1]){

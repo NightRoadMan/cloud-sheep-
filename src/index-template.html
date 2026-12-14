@@ -24,18 +24,32 @@
 <style>
 *{margin:0}
 body{position:fixed;inset:0;display:grid;place-items:center;overflow:hidden;background:linear-gradient(#146bd6,#a2e0ff 50%,#5a9b33 73%,#2e652b)}
-body:before{content:"";position:absolute;inset:-7%;background:var(--pic) center/100% 100%;filter:blur(60px) brightness(.75);z-index:-1}
+body:before{content:"";position:absolute;inset:-7%;background:var(--pic) center/100% 100%;filter:blur(60px) brightness(calc(.75 * var(--light,100%)));z-index:-1}
 canvas{position:absolute;width:clamp(56.28dvh,100vw,64dvh);aspect-ratio:941/1672;touch-action:none;cursor:grab;box-shadow:0 0 80px #00183030;-webkit-tap-highlight-color:transparent}
 canvas:active{cursor:grabbing}
 @media(max-aspect-ratio: 9/16){canvas{width:min(56.28dvh,125vw)}}
-#sound{position:absolute;z-index:1;top:calc(env(safe-area-inset-top,0px) + 14px);right:max(16px,calc(50vw - 32dvh + 16px));width:44px;height:44px;display:grid;place-items:center;border:1px solid #ffffff54;background:#174f904d;border-radius:50%;color:white;cursor:pointer;backdrop-filter:blur(8px);touch-action:manipulation;box-shadow:0 2px 9px #11335e15}
-#sound:focus-visible{outline:3px solid white;outline-offset:3px}
-#sound:active{transform:scale(.92)}
-#sound[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on{display:none}
+button{position:absolute;z-index:1;top:calc(env(safe-area-inset-top,0px) + 14px);right:max(16px,calc(50vw - 32dvh + 16px));width:44px;height:44px;display:grid;place-items:center;border:1px solid #ffffff54;background:#174f904d;border-radius:50%;color:white;cursor:pointer;backdrop-filter:blur(8px);touch-action:manipulation;box-shadow:0 2px 9px #11335e15}
+button:focus-visible{outline:3px solid white;outline-offset:3px}
+button:active{transform:scale(.92)}
+button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on{display:none}
+#time,#tilt{right:auto;left:max(16px,calc(50vw - 32dvh + 16px))}
+#tilt{top:calc(env(safe-area-inset-top,0px) + 66px)}
+#tilt[aria-pressed=true]{background:#f9fcffed;color:#126abb}
+#tilt[data-denied=true]{background:#8c304bb0}
+#time svg{display:none}
+#time[data-phase="0"] .sun,#time[data-phase="1"] .set,#time[data-phase="2"] .moon,#time[data-phase="3"] .set{display:block}
+#time[data-phase="1"]{color:#ffda8a}
+#time[data-phase="3"]{color:#fff6bf}
 </style>
 </head>
 <body>
 <img hidden src="meadow.png"><img hidden src="vapor.png">
+<button id="time" type="button" aria-label="Перейти к закату" data-phase="0">
+<svg class="sun" viewBox="0 0 24 24" width="24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><circle cx="12" cy="12" r="4.4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+<svg class="moon" viewBox="0 0 24 24" width="23" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg>
+<svg class="set" viewBox="0 0 24 24" width="24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><path d="M2 16h20M5 20h14M7 16a5 5 0 1 1 10 0M12 4v3M4 8l2 2m12 0 2-2"/></svg></button>
+<button id="tilt" type="button" hidden aria-pressed="false" aria-label="Включить наклон" title="Включить наклон">
+<svg viewBox="0 0 24 24" width="24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><g transform="rotate(20 12 12)"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></g><path d="M2 10Q2 6 6 3M22 14q0 4-4 7"/></svg></button>
 <button id="sound" type="button" aria-label="Включить звук" aria-pressed="false">
 <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>

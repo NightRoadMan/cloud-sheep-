@@ -2,6 +2,12 @@ import {vapor} from './vapor.js'
 import * as T from 'three'
 export function sky(scene,U){
 let bg=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:U,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,.99,1.);}',fragmentShader:`
+uniform vec4 light,air;
+float hash(vec2 p){
+  vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
+  a+=dot(a,a.yzx+33.33);
+  return fract((a.x+a.y)*a.z);
+}
 uniform sampler2D tex;uniform float time;varying vec2 v;
 void main(){
 float t=time;
@@ -10,7 +16,44 @@ float a=smoothstep(.55,1.,v.y);
 vec3 sky=mix(vec3(.42,.78,1.),vec3(.058,.39,.87),pow(a,.68));
 float glow=length((v-vec2(-.15,.82))*vec2(.7,1.));
 sky+=vec3(.38,.22,.09)*exp(-4.*glow);
-col=mix(col,sky,smoothstep(.54,.605,v.y));
+float dusk=light.x,night=light.y,dawn=light.z;
+vec2 px=v*vec2(941.,1672.);
+float h=smoothstep(.486,.94,v.y);
+vec3 sunset=mix(vec3(1.,.745,.365),vec3(1.,.398,.416),smoothstep(0.,.42,h));
+sky=mix(sky,mix(sunset,vec3(.286,.208,.592),smoothstep(.19,1.,h)),dusk);
+sky=mix(sky,mix(vec3(1.,.803,.657),vec3(.277,.595,.927),h),dawn);
+sky=mix(sky,mix(vec3(.216,.315,.604),vec3(.066,.102,.272),h),night);
+vec2 sun=vec2(305.+dusk*432.-dawn*137.,1550.-dusk*615.-dawn*576.);
+float d=length(px-sun);
+sky+=(1.-night)*(vec3(1.,.72,.34)*(.52*exp(-d/118.)+.35*exp(-d/53.))+
+    (1.-smoothstep(46.,50.,d))*vec3(.81,.91,.7));
+if(night>0.){
+  vec2 grid=mat2(.94,.341,-.341,.94)*px/49.;
+  vec2 cell=floor(grid);
+  float r=hash(cell);
+  vec2 pt=(fract(grid)-.047-.906*vec2(r,hash(cell+10.)))*49.;
+  float f=dot(pt,pt);
+  float sparkle=exp(-f*.34)+.09*exp(-f*.044);
+  if(r>.89)sparkle+=exp(-abs(pt.x*pt.y)*.54-f*.018);
+  sky+=night*sparkle*(.67+.33*sin(t*2.+r*45.))*smoothstep(.18,.49,hash(cell-35.));
+  vec2 moon=px-vec2(642.,1552.);
+  float m=length(moon);
+  sky+=night*vec3(.47,.71,1.)*exp(-m/93.)*.6;
+  float crescent=(1.-smoothstep(56.,58.,m))*smoothstep(50.,52.,length(moon-vec2(22.,19.)));
+  sky=mix(sky,vec3(.99,.972,.854),night*crescent);
+}
+sky=mix(sky,vec3(.382,.514,.633)+.23*(1.-h),light.w*.48);
+vec3 rainbow=vec3(0.);
+float opacity=0.;
+if(air.y>0.){
+  vec2 arc=(px-vec2(471.,719.))/vec2(473.,313.);
+  float dist=length(arc);
+  rainbow=.63+.37*cos((dist-1.)*42.+vec3(0.,2.1,4.2));
+  float band=smoothstep(.85,.901,dist)*(1.-smoothstep(.989,1.035,dist));
+  opacity=.61*air.y*band*smoothstep(.466,.544,v.y)*(1.-night*.84);
+}
+col=mix(col,sky,smoothstep(.502,.535,v.y));
+col=mix(col,rainbow,opacity);
 float wave=sin(v.x*8.-t*.8+v.y*19.)+.5*sin(t*.9-v.x*4.-v.y*30.);
 float grass=1.-smoothstep(.36,.42,v.y);
 col*=mix(vec3(1.),vec3(1.025,.991,.985)*(.95+.07*wave),grass);
@@ -40,17 +83,18 @@ let halo=cloud(0,0,1,1,2,745)
 return {halo,cores,step(t,active,dt){
 gas.stir(t,active,dt)
 for(let {s,i,w} of clouds){
- s.position.x=((i*523+t*(9+i%4*4))%1370)-205
+ s.position.x=U.air.value.x*48+((i*523+t*(9+i%4*4))%1370)-205
  s.position.y=930+Math.sin(i*9)*51+Math.sin(i+t*.71)*8
  s.scale.x=w*(1+.1*Math.sin(t*.77+i))}
 for(let {s,x,y,w,h,i} of cores){
- s.position.x=x+Math.sin(t*.42)*45+Math.sin(t*.76+i*3)*14
+ s.position.x=x+U.air.value.x*(92+i*2)+Math.sin(t*.42)*45+Math.sin(t*.76+i*3)*14
  s.position.y=1672-y+Math.sin(t*.6+i*2)*11
  s.scale.set(w*(1+.064*Math.sin(t*.67+i)),h*(1+.077*Math.cos(t*.86+i)),1)
  if(active?.merge){
    const pulse=Math.sin(Math.PI*Math.min(1,(t-active.drop)/.69))
    s.scale.multiplyScalar(1+.17*pulse*Math.exp(-Math.hypot(x-active.x,y-active.y)/260))
  }
+ s.material.color.setHex(i>4?0xf5f0ff:0xffffff).multiplyScalar(1-U.light.value.w*.53)
  s.rotation.z=.055*Math.sin(t*.54+i)
 }
 }}

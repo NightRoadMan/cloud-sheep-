@@ -46,6 +46,25 @@ export function meadowAudio(ctx){
     src.start()
   }
 
+  const rain=volume(master,0)
+  const shower=ctx.createBufferSource()
+  shower.buffer=ctx.createBuffer(2,72000,24000)
+  for(let channel=0;channel<2;channel++){
+    const data=shower.buffer.getChannelData(channel)
+    let drop=0
+    for(let i=0;i<data.length;i++){
+      if(Math.random()<.006)drop=Math.random()
+      drop*=.983
+      data[i]=between(-1,1)*(.19+drop)
+    }
+  }
+  const filter=ctx.createBiquadFilter()
+  filter.type='lowpass'
+  filter.frequency.value=4700
+  shower.loop=true
+  shower.connect(filter).connect(rain)
+  shower.start()
+
   // Each phrase uses a different pitch contour, pause and distance.
   const songs=[
     [[0,.19,2010,3160,2400],[.24,.12,2170,2930,3150],[.39,.18,3290,2770,1990]],
@@ -129,7 +148,7 @@ export function meadowAudio(ctx){
       voice.stop(at+length)
     }
   }
-  return {master,bird,bleat,
+  return {master,bird,bleat,rain,
     inhale:(x,size,at=ctx.currentTime)=>achoo(x,size,at,true),
     sneeze:(x,size,at=ctx.currentTime)=>achoo(x,size,at,false)}
 
@@ -139,7 +158,7 @@ export function soundControls(canvas){
   const button=document.querySelector('#sound')
   const Audio=window.AudioContext||window.webkitAudioContext
   if(!Audio){button.hidden=true;return {bleat(){},inhale(){},sneeze(){}}}
-  let ctx,mix,muted=false,nextSong=0
+  let ctx,mix,muted=false,nextSong=0,dark=false,lastWet=-1
   try{muted=localStorage.getItem('meadow-muted')==='yes'}catch{}
   function update(){
     const on=!!ctx&&ctx.state==='running'&&!muted&&!document.hidden
@@ -149,7 +168,7 @@ export function soundControls(canvas){
   }
   function schedule(){
     if(!ctx||ctx.state!=='running'||muted||document.hidden)return
-    if(ctx.currentTime>=nextSong){
+    if(!dark&&ctx.currentTime>=nextSong){
       mix.bird(ctx.currentTime+.32)
       nextSong=ctx.currentTime+between(1.85,4.7)
     }
@@ -191,5 +210,11 @@ export function soundControls(canvas){
   const play=name=>(x,size)=>{
     if(mix&&!muted&&!document.hidden)return mix[name](x,size)
   }
-  return {bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
+  return {weather(wet,night){
+    dark=night>.45||wet>.34
+    if(mix&&Math.abs(lastWet-wet)>.014){
+      mix.rain.gain.setTargetAtTime(wet*.41,ctx.currentTime,.1)
+      lastWet=wet
+    }
+  },bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
 }

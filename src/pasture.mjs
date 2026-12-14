@@ -34,10 +34,12 @@ export function pasture(herd,random=Math.random){
   const range=(a,b)=>a+(b-a)*random()
   let nextExit=0,nextLeap=6.4,clock=0,serial=0
   let reservation=null,nextVisit=.92,lastRunner=null,insect=0
+  const traits=['shy','friendly','curious','sleepy','bouncy','friendly','curious']
+  let nextHug=14
   function create(x,y,size,angle,born){
     const pos=point(x,y-size,size)
     const id=serial++
-    return {pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
+    return {trait:traits[id%traits.length],sleep:0,wakeUntil:0,scaredUntil:0,hideUntil:0,pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
       next:clock+(born<0?[.42,2.1,1.25,3.6,.85,2.05,4.25][id]??range(1,4):range(2.5,4.2)),
       grazing:born<0&&id%3!==2?1:0,route:null,leap:null,lastLeap:-100}
   }
@@ -45,14 +47,14 @@ export function pasture(herd,random=Math.random){
     if(reservation&&!clear(from,to,reservation,reservation))return false
     return herd.every(h=>h===ignore||clear(from,to,h.pos,end(h)))
   }
-  function landing(x,y){
+  function landing(x,y,limit=Infinity){
     // Reserve a clear spot before the puff starts its descent.
     reservation=null
     for(const factor of [1,.82,.66,.48,.31]){
       for(let i=0;i<4600;i++){
         const a=i*2.399963,r=15*Math.sqrt(i)
         const px=x+r*Math.cos(a),py=y+r*Math.sin(a)*.84
-        const size=Math.max(21,(23+(py-1020-px*.115)*.205)*factor)
+        const size=Math.min(limit,Math.max(21,(23+(py-1020-px*.115)*.205)*factor))
         const p=point(px,py-size,size)
         if(inside(p)&&free(p,p)){
           reservation=p
@@ -63,6 +65,8 @@ export function pasture(herd,random=Math.random){
     return null
   }
   function halt(h){
+    h.wakeUntil=clock+4
+    h.sleep=0
     h.visit=null
     if(h.route)h.rest=h.angle
     h.route=null
@@ -95,7 +99,7 @@ export function pasture(herd,random=Math.random){
   function invite(available){
     if(clock<nextVisit)return
     const score=h=>h.size+((h.pos.x<WIDTH/2)===(!insect)?30:0)-(lastRunner===h?65:0)
-    const options=available.filter(h=>!h.walk).sort((a,b)=>score(b)-score(a))
+    const options=available.filter(h=>!h.walk&&h.trait!=="shy").sort((a,b)=>score(b)-score(a))
     for(const h of options){
       const inward=h.pos.x<WIDTH/2?1:-1
       for(const length of [2.65,2.2,1.6,1.1, .8]){
@@ -148,7 +152,7 @@ export function pasture(herd,random=Math.random){
   function skip(available){
     if(clock<nextLeap)return
     const options=available.filter(h=>!h.walk&&!h.route&&clock-h.lastLeap>9)
-    options.sort((a,b)=>b.size-a.size)
+    options.sort((a,b)=>(b.trait==="bouncy"?130:0)+b.size-(a.trait==="bouncy"?130:0)-a.size)
     for(const h of options){
       const height=range(.66,.99)
       const top=point(h.pos.x,h.pos.y-height*h.size,h.size)
@@ -186,23 +190,89 @@ export function pasture(herd,random=Math.random){
     }
     return h.walk
   }
-  function tick(dt,now,held,remove,carrying=false){
+  function shelter(h){
+    h.hideUntil=clock+8.5
+    h.grazing=0
+    if(h.route)halt(h)
+    // Try a spot just uphill of a neighbour, then a clear dash to either side.
+    const near=herd.filter(b=>b!==h&&!b.walk).sort((a,b)=>
+      Math.abs(a.pos.x-h.pos.x)-Math.abs(b.pos.x-h.pos.x))
+    const candidates=near.map(b=>point(b.pos.x,b.pos.y-1.09*(h.size+b.size),h.size))
+    const side=h.pos.x<WIDTH/2?-1:1
+    for(const d of [side,-side]){
+      for(const k of [2.4,1.35,.72])candidates.push(point(h.pos.x+d*k*h.size,h.pos.y,h.size))
+    }
+    for(const to of candidates){
+      const gap=Math.hypot(to.x-h.pos.x,to.y-h.pos.y)
+      if(gap>h.size*5||gap<h.size*.42||!inside(to)||!free(h.pos,to,h))continue
+      route(h,to,false)
+      h.route.duration=h.route.length/(h.size*3.8)+.21
+      h.route.rotate=.26
+      return
+    }
+  }
+  function shy(h,flies){
+    if(h.trait!=='shy'||!flies||h.route||clock<h.scaredUntil)return
+    const fly=flies.find(p=>Math.hypot(p.x-h.pos.x,p.y-h.pos.y)<h.size*2+52)
+    if(!fly)return
+    h.scaredUntil=clock+2.3
+    const sign=Math.sign(h.pos.x-fly.x)||1
+    for(const k of [2,1,.6]){
+      const to=point(h.pos.x+sign*h.size*k,h.pos.y,h.size)
+      if(!inside(to)||!free(h.pos,to,h))continue
+      route(h,to,false)
+      h.route.duration=.63
+      return
+    }
+  }
+  function befriend(available,onHug){
+    if(clock<nextHug||!onHug)return
+    nextHug=clock+2
+    for(const h of available){
+      if(h.trait!=='friendly'||h.visit||h.leap||h.route||h.walk)continue
+      for(const b of available){
+        if(h===b||b.visit||b.leap||b.route||b.walk)continue
+        const dx=b.pos.x-h.pos.x,dy=b.pos.y-h.pos.y
+        const sum=h.size+b.size
+        if(Math.abs(dy)>.54*sum||Math.abs(dx)>2.9*sum||Math.abs(dx)<1.48*sum)continue
+        if(!free(h.pos,point(b.pos.x-Math.sign(dx)*1.62*sum,h.pos.y,h.size),h))continue
+        onHug(h,b)
+        nextHug=clock+19
+        return
+      }
+    }
+  }
+  function tick(dt,now,held,remove,carrying=false,world={}){
     clock+=dt
-    const available=herd.filter(h=>!h.walk&&h!==held&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55)
-    depart(available)
-    if(!carrying)invite(available)
-    skip(available.filter(h=>!h.visit))
+    const wet=world.rain>.12,night=world.night>.54
+    const awake=h=>h!==held&&h!==world.partner&&!h.hug&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55
+    const ready=herd.filter(h=>!h.walk&&awake(h))
+    const available=ready.filter(h=>h.sleep<.16)
+    depart(ready)
+    if(!night&&!wet){
+      if(!carrying)invite(available)
+      skip(available.filter(h=>!h.visit))
+      if(!held&&!carrying)befriend(available,world.onHug)
+    }
     for(const h of [...herd]){
-      if(held===h)continue
+      if(held===h||world.partner===h||h.hug)continue
+      if(!h.walk&&awake(h)){
+        if(wet&&h.hideUntil<clock)shelter(h)
+        else if(!night&&!wet&&h.sleep<.1)shy(h,world.flies)
+      }
+      const nap=h.trait==='sleepy'&&clock%16>9
+      const sleepy=!wet&&!h.walk&&awake(h)&&clock>=h.wakeUntil&&(night||nap)
+      if(sleepy&&h.route){h.route=null;h.stride=0;h.rest=h.angle*.58}
+      h.sleep+=(Number(sleepy)-h.sleep)*(1-Math.exp(-dt*3.8))
       if(h.visit&&clock>=h.visit.sneeze+1.38)h.visit=null
       if(h.leap&&clock-h.leap.start>=1.08)h.leap=null
       if(h.route){
         if(advance(h)){remove(h);continue}
       }else{
         h.angle+=(h.rest-h.angle)*(1-Math.exp(-dt*3))
-        if(clock>=h.next&&available.includes(h)&&!h.leap&&!h.visit)wander(h)
+        if(!wet&&!night&&!sleepy&&clock>=h.next&&available.includes(h)&&!h.leap&&!h.visit)wander(h)
       }
-      const feeding=!h.visit&&!h.leap&&!h.route&&clock<h.next-.42
+      const feeding=!wet&&!sleepy&&h.sleep<.15&&!h.visit&&!h.leap&&!h.route&&clock<h.next-.42
       h.grazing+=(Number(feeding)-h.grazing)*(1-Math.exp(-dt*5))
     }
   }

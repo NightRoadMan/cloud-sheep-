@@ -36,25 +36,25 @@ let geo=new T.BufferGeometry();geo.setAttribute("anchor",new T.Float32BufferAttr
 for(let [k,arr,n] of [['position',pos,3],['tint',colors,3],['bend',bend,1]])geo.setAttribute(k,new T.Float32BufferAttribute(arr,n))
 geo.setIndex(idx)
 let grass=new T.Mesh(geo,new T.ShaderMaterial({side:T.DoubleSide,uniforms:U,vertexShader:`
-attribute float anchor;attribute vec3 tint;attribute float bend;uniform float time;uniform vec3 impact;varying vec3 color;
+uniform vec4 air,light;attribute float anchor;attribute vec3 tint;attribute float bend;uniform float time;uniform vec3 impact;varying vec3 color;
 void main(){
 vec3 p=position;float t=time;
 float wind=sin(.016*anchor+.022*p.z-2.65*t)+.43*sin(.032*anchor-.056*p.z-3.86*t)+.1*sin(.068*anchor-5.*t);
 float dist=distance(impact.xy,vec2(anchor,572.-p.z));
 float wave=exp(-abs(dist-impact.z*315.)*.021)*exp(-impact.z*1.6);
-p.x+=(.165+.29*wind+wave*smoothstep(-45.,45.,anchor-impact.x)*2.-wave)*bend;
+p.x+=(.165+.29*wind+.72*air.x+.29*light.w+wave*smoothstep(-45.,45.,anchor-impact.x)*2.-wave)*bend;
 p.y-=bend*(.064*wind*wind+.035*wind+.41*wave);
 color=tint*(.99+.076*wind);
 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
 fragmentShader:'varying vec3 color;void main(){gl_FragColor=vec4(pow(color,vec3(2.2)),1.);}' }))
 scene.add(grass)
 }
-export function lens(R,cam,scene){
+export function lens(R,cam,scene,U){
 const target=new T.WebGLRenderTarget(1,1,{samples:2})
 let post=new T.Scene()
 post.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-uniforms:{pic:{value:target.texture}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
-varying vec2 v;uniform sampler2D pic;
+uniforms:{light:U.light,air:U.air,pic:{value:target.texture}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
+varying vec2 v;uniform sampler2D pic;uniform vec4 air,light;
 void main(){
 float blur=1.-smoothstep(.007,.105,v.y);
 vec3 c=texture2D(pic,v).rgb;
@@ -67,6 +67,17 @@ for(int i=0;i<24;i++){
 }c/=sum;}
 c=pow(c,vec3(.454545));c*=1.-.135*dot((v-.5)*vec2(1.3,1.),(v-.5)*vec2(1.3,1.));
 c+=vec3(.062,.02,.001)*exp(-4.*length(v-vec2(.06,.73)));
+// Colour the ground, clouds and wool together. Preserve bright firefly cores.
+float ground=1.-smoothstep(.512,.56,v.y);
+float haze=sin(v.x*13.+v.y*56.+air.w*.36)+.6*sin(v.x*24.-air.w*.47+v.y*97.);
+float mist=exp(-pow(abs(v.y-.381+haze*.012)*16.,2.));
+c=mix(c,vec3(1.,.897,.826),light.z*mist*.55);
+c=mix(c,c*vec3(1.08,.8,.725)+vec3(.092,.027,.064),light.x*(.36+.64*ground));
+c+=light.z*vec3(.067,.032,.018)*ground;
+float star=smoothstep(.54,.99,c.r)*smoothstep(.63,1.,c.g)*(1.-smoothstep(.35,.86,c.b));
+vec3 blue=c*vec3(.42,.54,.8)+vec3(.002,.016,.075);
+c=mix(c,blue,light.y*(ground+(1.-ground)*smoothstep(.31,.89,c.r))*(1.-star));
+c=mix(c,c*vec3(.72,.8,.91)+vec3(.025,.052,.074),light.w*ground);
 gl_FragColor=vec4(c,1.);}` })))
 return ()=>{target.setSize(R.domElement.width,R.domElement.height);R.setRenderTarget(target);R.render(scene,cam);R.setRenderTarget(null);R.render(post,cam)}
 }
