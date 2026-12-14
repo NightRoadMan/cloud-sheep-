@@ -148,11 +148,12 @@ const lids=eyes.map(eye=>{
 for(let i=-1;i<=1;i++){
 let lock=coat(head,.205,i?.16:.195,.206,false);lock.position.set(.203*i,.366-Math.abs(i)*.022,.121+(.1*i))}
 let phase=rand()*6.28,curious=-10,hero=born>=0
-herd.push({...meadow.create(x,y,size,angle,born),root,body,head,nose,size,born,walk:null,tickled:-10,lastHearts:-10,
+herd.push({...meadow.create(x,y,size,angle,born),root,body,head,nose,size,born,walk:null,tickled:-10,voiceUntil:-10,lastHearts:-10,
 tickle(){
   this.react()
   this.tickled=t
-  audio.bleat(this.root.position.x/W,this.size)
+  const duration=audio.bleat(this.root.position.x/W,this.size)
+  if(duration)this.voiceUntil=t+duration
   if(t-this.lastHearts>.76){this.lastHearts=t;affection(this)}
 },flight:0,fold:0,react(){curious=t},update(){
 if(!this.flight){
@@ -202,8 +203,10 @@ const hop=laugh*Math.pow(.5+.5*Math.sin(15*t+phase),2)
 const closed=laugh>.38||(!!this.leap&&meadow.time-this.leap.start>.3&&meadow.time-this.leap.start<.69)
 eyes.forEach(e=>e.visible=!closed)
 lids.forEach(e=>e.visible=closed)
-smile.visible=!closed
-giggle.visible=closed
+const calling=smooth((this.voiceUntil-t)/.24)*(1-flight)
+smile.visible=!closed&&!calling
+giggle.visible=closed||!!calling
+if(calling)giggle.scale.set(.8,.85*calling,1)
 if(laugh){
   giggle.scale.y=.84+.19*beat
   body.position.y+=hop*.31

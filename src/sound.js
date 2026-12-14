@@ -77,33 +77,26 @@ export function meadowAudio(ctx){
     }
   }
 
-  const pcm=atob(baa),sample=ctx.createBuffer(1,pcm.length/2,24000)
-  const data=sample.getChannelData(0)
-  for(let i=0;i<data.length;i++){
-    const v=pcm.charCodeAt(i*2)+256*pcm.charCodeAt(i*2+1)
-    data[i]=(v>=32768?v-65536:v)/32768
-  }
+  const calls=baa.map(encoded=>{
+    const pcm=atob(encoded),sample=ctx.createBuffer(1,pcm.length/2,24000)
+    const data=sample.getChannelData(0)
+    for(let i=0;i<data.length;i++){
+      const v=pcm.charCodeAt(i*2)+256*pcm.charCodeAt(i*2+1)
+      data[i]=(v>=32768?v-65536:v)/32768
+    }
+    return sample
+  })
   let nextVoice=0,variation=0
   function bleat(x,size,at=ctx.currentTime){
     if(at<nextVoice)return
-    const src=ctx.createBufferSource(),g=volume(pan((x-.5)*1.12),0)
-    src.buffer=sample
-    const pitch=(1.04-.0019*size)*[1,.87,1.12][variation]*between(.97,1.03)
-    const laughs=[3,4,2][variation]
-    variation=(variation+1)%3
-    const d=.86/pitch
-    const speed=[],env=[]
-    for(let i=0;i<=100;i++){
-      const k=i/100,beat=Math.sin(tau*(laughs*k+.1*k*k))
-      speed.push(pitch*(1+.13*beat+.14*Math.sin(Math.PI*k)-.16*k*k))
-      env.push(.72*(.73+.27*beat)*Math.min(1,k*14,(1-k)*6))
-    }
-    src.playbackRate.setValueCurveAtTime(speed,at,d)
-    g.gain.setValueCurveAtTime(env,at,d)
-    src.connect(g)
+    // Play one complete field recording. Repeated strokes must not restart it.
+    const src=ctx.createBufferSource()
+    src.buffer=calls[variation]
+    variation=(variation+1)%calls.length
+    src.connect(volume(pan((x-.5)*1.12),.56+.19*Math.min(1,size/90)))
     src.start(at)
-    src.stop(at+d+.01)
-    nextVoice=at+d+.1
+    nextVoice=at+src.buffer.duration+.24
+    return src.buffer.duration
   }
   // A rising intake of breath, then a short noisy attack and a descending "oo".
   function achoo(x,size,at,breath){
@@ -196,7 +189,7 @@ export function soundControls(canvas){
   })
   update()
   const play=name=>(x,size)=>{
-    if(mix&&!muted&&!document.hidden)mix[name](x,size)
+    if(mix&&!muted&&!document.hidden)return mix[name](x,size)
   }
   return {bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
 }
