@@ -30,6 +30,7 @@ canvas:active{cursor:grabbing}
 @media(max-aspect-ratio: 9/16){canvas{width:min(56.28dvh,125vw)}}
 button{position:absolute;z-index:1;top:calc(env(safe-area-inset-top,0px) + 14px);right:max(16px,calc(50vw - 32dvh + 16px));width:44px;height:44px;display:grid;place-items:center;border:1px solid #ffffff54;background:#174f904d;border-radius:50%;color:white;cursor:pointer;backdrop-filter:blur(8px);touch-action:manipulation;box-shadow:0 2px 9px #11335e15}
 button:focus-visible{outline:3px solid white;outline-offset:3px}
+button svg{pointer-events:none}
 button:active{transform:scale(.92)}
 button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on{display:none}
 #time,#tilt{right:auto;left:max(16px,calc(50vw - 32dvh + 16px))}
@@ -40,6 +41,27 @@ button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on
 #time[data-phase="0"] .sun,#time[data-phase="1"] .set,#time[data-phase="2"] .moon,#time[data-phase="3"] .set{display:block}
 #time[data-phase="1"]{color:#ffda8a}
 #time[data-phase="3"]{color:#fff6bf}
+@media(min-aspect-ratio:16/25){
+  canvas{width:100vw;height:100dvh;aspect-ratio:auto}
+  #time,#tilt{left:calc(env(safe-area-inset-left,0px) + 16px)}
+  #sound{right:calc(env(safe-area-inset-right,0px) + 16px)}
+}
+#wheat{
+  top:auto;right:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  width:58px;height:58px;cursor:grab;touch-action:none;user-select:none;
+  -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+  background:linear-gradient(145deg,#ffffff55,#dbe5aa11 55%),#3d5c238c;
+  border:1px solid #ffffffa1;box-shadow:inset 0 1px 5px #ffffff63,0 3px 12px #152c1347
+}
+#wheat svg,#treat{pointer-events:none;filter:drop-shadow(0 2px 2px #532a1359)}
+#wheat:disabled{filter:grayscale(.8);opacity:.45;cursor:default}
+#wheat[data-dragging]{transform:scale(.9)}
+#treat{position:fixed;z-index:2;left:0;top:0;width:60px;height:60px;display:none;transform-origin:center}
+#wheat[data-dragging]+#treat{display:block}
+#treat[data-ready]{filter:drop-shadow(0 0 7px #fff883) drop-shadow(0 2px 3px #80552e)}
+@media (orientation:landscape){
+  #wheat{right:calc(env(safe-area-inset-right,0px) + 16px);width:52px;height:52px;padding:0}
+}
 </style>
 </head>
 <body>
@@ -56,12 +78,38 @@ button[hidden],#sound[aria-pressed="true"] .off,#sound[aria-pressed="false"] .on
 <path class="on" d="M15.6 8.5a5 5 0 0 1 0 7M18.6 5.6a9 9 0 0 1 0 12.8"/>
 <path class="off" d="m16 10 5 5m0-5-5 5"/>
 </svg></button>
+<button id="wheat" type="button" aria-label="Перетащите колосок на бодрствующую овечку" title="Перетащите колосок на овечку">
+<svg viewBox="0 0 48 48" aria-hidden="true" width="40" height="40">
+<defs>
+  <linearGradient id="husk" x1=".1" y1="0" x2=".8" y2="1">
+    <stop stop-color="#ffffd4"/><stop offset=".42" stop-color="#ffdb5a"/><stop offset="1" stop-color="#e3881f"/>
+  </linearGradient>
+  <linearGradient id="leaf" x1=".2" y1="0" x2=".7" y2="1">
+    <stop stop-color="#efff95"/><stop offset="1" stop-color="#6fba39"/>
+  </linearGradient>
+  <path id="grain" d="M0 0Q-9 0-8.1-10.2Q-.2-8.1 0 0Z" fill="url(#husk)" stroke="#b9781a" stroke-width=".55"/>
+  <g id="stalk" stroke-linecap="round">
+    <path d="M23.7 43 24 10" fill="none" stroke="#ffd16a" stroke-width="2.3"/>
+    <path fill="url(#leaf)" d="M23.8 40Q14 39 10 29Q20 30 23.8 40M24.2 36Q36 33 37 23Q27 26 24.2 36"/>
+    <path d="M15.3 15 14 7M19 12 18 4M32 15 34 7M29 12 30 4M24 10V1" stroke="#ffedab" stroke-width="1.1"/>
+    <path d="M24 15Q17 10 24 2.4Q31 10 24 15" fill="url(#husk)"/>
+    <g transform="translate(24 19)">
+      <use href="#grain"/><use href="#grain" transform="scale(-1 1)"/>
+      <use href="#grain" y="6"/><use href="#grain" y="6" transform="scale(-1 1)"/>
+      <use href="#grain" y="12"/><use href="#grain" y="12" transform="scale(-1 1)"/>
+    </g>
+  </g>
+</defs>
+<use href="#stalk" transform="rotate(29 24 24)"/>
+</svg>
+</button>
+<svg id="treat" viewBox="0 0 48 48" aria-hidden="true"><use href="#stalk" transform="rotate(29 24 24)"/></svg>
 <!-- Sheep calls by earthcalling, public domain. Trimmed, filtered and levelled.
 https://commons.wikimedia.org/wiki/File:Corner_of_a_sheep_field_in_summer.ogg -->
-<script src="app.js?v=f345305f5be9"></script>
+<script src="app.js?v=a670808a8291"></script>
 <script>
 (()=>{
-  const current='f345305f5be9'
+  const current='a670808a8291'
   let last=-Infinity
   async function check(){
     if(document.hidden||performance.now()-last<15000)return

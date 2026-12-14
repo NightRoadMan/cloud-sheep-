@@ -1,5 +1,5 @@
 import * as T from 'three'
-export function breeze(scene,glow,rand){
+export function breeze(scene,glow,rand,U){
 let dust=[],butterflies=[]
 for(let i=0;i<46;i++){
 let n=rand()*8+3
@@ -41,7 +41,7 @@ for(let j=0;j<2;j++){
   butterflies.push({insect,wings,j})
 }
 function grab(x,y){
-  let best=50,picked=null
+  let best=Math.max(50,Math.min(89,22/U.pixel.value)),picked=null
   for(const fly of butterflies){
     const p=fly.insect.position
     const d=Math.hypot(x-p.x,1672-y-p.y)
@@ -51,14 +51,15 @@ function grab(x,y){
 }
 function step(t,clock,herd,drag){
 
+  const width=U.span.value/941
   for(let {p,x,y,s} of dust){
-    p.position.set((x+t*s+14*Math.sin(t+x))%1040-40,y+20*Math.sin(t*1.7+x)+10*Math.sin(t*3+y),510)
+    p.position.set(((x+t*s+14*Math.sin(t+x))%1040-40)*width,y+20*Math.sin(t*1.7+x)+10*Math.sin(t*3+y),510)
     p.material.opacity=(.5+.45*Math.sin(t*2.5+s))*.85
   }
   for(const fly of butterflies){
     const {insect:o,wings,j}=fly
     const k=t*.84+j*4
-    const home=new T.Vector3((j?760:139)+Math.sin(k)*114+45*Math.cos(k*3),588-165*j+82*Math.sin(k*1.6)+Math.sin(t*5)*12,530)
+    const home=new T.Vector3((j?760:139)*width+Math.sin(k)*114+45*Math.cos(k*3),588-165*j+82*Math.sin(k*1.6)+Math.sin(t*5)*12,530)
     let bank=Math.cos(k*1.6)*.62-.15,scale=j?1.38:1.28,rest=0
     const runner=herd.find(h=>h.visit?.insect===j)
     if(drag?.fly===fly){
@@ -124,7 +125,7 @@ function step(t,clock,herd,drag){
     }
     o.position.copy(home)
     o.rotation.set(.16*Math.sin(k),.13*Math.cos(k),bank)
-    o.scale.setScalar(scale)
+    o.scale.setScalar(scale*Math.min(1.35,Math.sqrt(width)))
     const fold=(.61+.57*Math.sin(33*t+j*6))*(1-rest)+(.84+.25*Math.cos(9*t))*rest
     wings.forEach((w,i)=>w.rotation.y=(i?1:-1)*fold)
   }

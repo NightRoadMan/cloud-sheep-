@@ -36,25 +36,34 @@ let geo=new T.BufferGeometry();geo.setAttribute("anchor",new T.Float32BufferAttr
 for(let [k,arr,n] of [['position',pos,3],['tint',colors,3],['bend',bend,1]])geo.setAttribute(k,new T.Float32BufferAttribute(arr,n))
 geo.setIndex(idx)
 let grass=new T.Mesh(geo,new T.ShaderMaterial({side:T.DoubleSide,uniforms:U,vertexShader:`
-uniform vec4 air,light;attribute float anchor;attribute vec3 tint;attribute float bend;uniform float time;uniform vec3 impact;varying vec3 color;
+uniform vec3 seasons;uniform float span;uniform vec4 air,light;attribute float anchor;attribute vec3 tint;attribute float bend;uniform float time;uniform vec3 impact;varying vec3 color;
 void main(){
 vec3 p=position;float t=time;
 float wind=sin(.016*anchor+.022*p.z-2.65*t)+.43*sin(.032*anchor-.056*p.z-3.86*t)+.1*sin(.068*anchor-5.*t);
-float dist=distance(impact.xy,vec2(anchor,572.-p.z));
+float width=span/941.;
+p.x+=(width-1.)*anchor;
+float dist=distance(impact.xy,vec2(anchor*width,572.-p.z));
 float wave=exp(-abs(dist-impact.z*315.)*.021)*exp(-impact.z*1.6);
-p.x+=(.165+.29*wind+.72*air.x+.29*light.w+wave*smoothstep(-45.,45.,anchor-impact.x)*2.-wave)*bend;
+p.x+=(.165+.29*wind+.72*air.x+.29*light.w+wave*smoothstep(-45.,45.,anchor*width-impact.x)*2.-wave)*bend;
 p.y-=bend*(.064*wind*wind+.035*wind+.41*wave);
 color=tint*(.99+.076*wind);
+if(tint.g>tint.r){
+  color=mix(color,vec3(color.g*1.24,color.g*.79,color.b*.79),seasons.x);
+}else if(tint.b>.3){
+  color=mix(color,vec3(1.,.66,.81),seasons.z*.9);
+}
+color=mix(color,vec3(.43,.59,.76)+.46*color.g,seasons.y);
 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
 fragmentShader:'varying vec3 color;void main(){gl_FragColor=vec4(pow(color,vec3(2.2)),1.);}' }))
+grass.frustumCulled=false
 scene.add(grass)
 }
 export function lens(R,cam,scene,U){
 const target=new T.WebGLRenderTarget(1,1,{samples:2})
 let post=new T.Scene()
 post.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-uniforms:{light:U.light,air:U.air,pic:{value:target.texture}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
-varying vec2 v;uniform sampler2D pic;uniform vec4 air,light;
+uniforms:{span:U.span,light:U.light,air:U.air,pic:{value:target.texture}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
+varying vec2 v;uniform float span;uniform sampler2D pic;uniform vec4 air,light;
 void main(){
 float blur=1.-smoothstep(.007,.105,v.y);
 vec3 c=texture2D(pic,v).rgb;
@@ -62,7 +71,7 @@ if(blur>.001){
 vec2 p=vec2(1.,0.);float sum=1.;
 for(int i=0;i<24;i++){
  p=mat2(-.73737,.67549,-.67549,-.73737)*p;
- vec3 a=texture2D(pic,v+p*sqrt(float(i)+.5)*vec2(.0027,.00152)*blur).rgb;
+ vec3 a=texture2D(pic,v+p*sqrt(float(i)+.5)*vec2(2.54/span,.00152)*blur).rgb;
  float w=1.+pow(a.g,5.)*3.;sum+=w;c+=a*w;
 }c/=sum;}
 c=pow(c,vec3(.454545));c*=1.-.135*dot((v-.5)*vec2(1.3,1.),(v-.5)*vec2(1.3,1.));

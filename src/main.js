@@ -1,4 +1,5 @@
-import {pasture} from './pasture.mjs'
+import {earOfWheat,feedControls} from './wheat.js'
+import {canEat,pasture} from './pasture.mjs'
 import {soundControls} from "./sound.js"
 import {breeze} from './breeze'
 import {sky} from './sky'
@@ -6,17 +7,28 @@ import {field,lens} from './field'
 import * as T from 'three'
 import {climate} from './climate'
 import {model,coat,comb} from './lamb.js'
-const W=941,H=1672,R=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true}),canvas=R.domElement
+let W=941
+const H=1672,R=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true}),canvas=R.domElement
 document.body.append(canvas)
 const audio=soundControls(canvas)
+// Some mobile browsers suppress the first synthetic click after a drag.
+// Handle the touch directly, leaving mouse and keyboard clicks intact.
+for(const button of document.querySelectorAll('#sound,#tilt,#time')){
+  button.addEventListener('touchend',e=>{
+    if(!e.cancelable||e.touches.length)return
+    const {clientX,clientY}=e.changedTouches[0]
+    e.preventDefault()
+    if(button.contains(document.elementFromPoint(clientX,clientY)))button.click()
+  },{passive:false})
+}
 const scene=new T.Scene,cam=new T.OrthographicCamera(0,W,H,0,1,4000)
 cam.position.z=2000
-function resize(){let k=Math.min(1.12,devicePixelRatio*canvas.clientHeight/H);R.setSize(W*k,H*k,false)}
-onresize=resize;resize()
+
 document.body.style.setProperty('--pic','url("'+document.images[0].src+'")')
-canvas.setAttribute('aria-label','Перетащите бабочку на нос овечки. Подёргайте облако или потяните его кусочек на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку.')
+canvas.setAttribute('aria-label','Перетащите бабочку на нос овечки. Подёргайте облако или потяните его кусочек на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку. Перетащите на неё колосок, пока она не спит.')
 let U={tex:{value:new T.TextureLoader().load(document.images[0].src)},time:{value:0},impact:{value:new T.Vector3(0,0,10)}}
 U.pixel={value:1}
+U.span={value:W}
 const weather=sky(scene,U)
 const climateSystem=climate(scene,U,audio),climateState=climateSystem.state
 const render=lens(R,cam,scene,U)
@@ -72,8 +84,9 @@ root.position.set(x,H-y,y-1100);root.scale.setScalar(size)
 let shadow=glow(root,0x152204,3.68,.72,.75);shadow.position.set(.23,.015,-1.1)
 let contact=glow(root,0x132305,2,.4,.8);contact.position.set(0,0,-.51)
 const {legs,eyes,ears,lids,pupils,fleece,tail,nose,smile,giggle,sprigs}=model(body,head,size>52)
+const snack=earOfWheat(head)
 let phase=rand()*6.28,curious=-10,hero=born>=0
-herd.push({...meadow.create(x,y,size,angle,born),root,body,head,nose,size,born,walk:null,tickled:-10,voiceUntil:-10,lastHearts:-10,
+herd.push({...meadow.create(x,y,size,angle,born),root,body,head,nose,size,born,walk:null,fed:-10,tickled:-10,voiceUntil:-10,lastHearts:-10,
 tickle(){
   this.react()
   this.tickled=t
@@ -82,6 +95,8 @@ tickle(){
   if(t-this.lastHearts>.76){this.lastHearts=t;affection(this)}
 },flight:0,fold:0,react(){curious=t},update(){
 if(!this.flight){
+  size=this.size
+  root.scale.setScalar(size)
   root.position.set(this.pos.x,H-this.pos.y-size,this.pos.y+size-1100)
 }
 nose.scale.set(.148,.108,.064)
@@ -91,7 +106,10 @@ angle=this.angle
 let age=t-born,f=smooth(age/.42),jump=Math.sin(Math.PI*smooth((age-.08)/.71)),q=phase+t*.93
 let look=Math.max(1-smooth((t-curious-1.15)/.7),hero?1-smooth((age-3.6)/1.1):0,this.leap?smooth((meadow.time-this.leap.start)/.19):active?.lamb===this?1:0)
 const tracked=this.trait==='curious'?smooth((t-cursor.at-1.5)/.9):1
-let graze=this.grazing*(1-look)*tracked*(.97+.03*Math.sin(5*q))
+const since=t-this.fed
+const eating=since<1.55
+const tempted=active?.wheat&&active.diner===this&&canEat(this,t)
+let graze=(eating||tempted?0:this.grazing)*(1-look)*tracked*(.97+.03*Math.sin(5*q))
 let chew=Math.sin(13*t+phase)
 body.position.y=.72+.596*f+jump*.57+.016*Math.sin(3*q)
 body.scale.y=1-.27*Math.sin(f*Math.PI)+jump*.12-.077*Math.exp(-Math.pow((age-.81)*16,2))
@@ -277,6 +295,25 @@ if(nap>.45||hug>.48){
   eyes.forEach(e=>e.visible=false)
   lids.forEach(e=>e.visible=true)
 }
+snack.visible=eating&&since<1.22&&!flight
+if((eating||tempted)&&!flight){
+  const bite=eating?.5-.5*Math.cos(since*18):0
+  const amount=tempted?.64:1-smooth((since-1.17)/.38)
+  body.rotation.y*=1-.59*amount
+  head.rotation.y*=1-amount
+  head.rotation.x+=amount*(-.18+bite*.24)
+  head.rotation.z+=amount*.09
+  ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*amount*(.18+bite*.35))
+  if(snack.visible){
+    snack.rotation.z=(angle>0?-1:1)*(1.96+.16*bite)
+    snack.scale.set(.93,1-smooth((since-.09)/1.13),1)
+    smile.visible=false
+    giggle.visible=true
+    giggle.scale.set(.78,.31+.73*bite,1)
+    eyes.forEach(e=>e.visible=since<.28)
+    lids.forEach(e=>e.visible=since>=.28)
+  }
+}
 shadow.position.x=.23+.8*(dawn-dusk)
 shadow.position.y=.015+.095*(dusk+dawn)
 shadow.scale.set(3.68+2.1*(dawn+dusk),.72+.32*(dawn+dusk),1)
@@ -292,7 +329,7 @@ function smooth(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
 ;[[95,1042,24,1.8],[297,1093,34,-1],[627,1141,27,2.7],[811,1178,34,-1.2],[449,1213,47,1.12],[151,1316,82,.76],[685,1420,92,-.86]].forEach(a=>sheep(...a))
 const puff=group(scene);coat(puff,1,1,1);glow(puff,0xfffaff,3.6,3.6,.6)
 puff.visible=false
-const wind=breeze(scene,glow,rand)
+const wind=breeze(scene,glow,rand,U)
 let active=null,particles=[]
 function burst(x,y,n,s,dir=0){
 for(let i=0;i<n;i++){let dot=glow(scene,0xfffbe1,s*rand()+6,s*.6,1),a=rand()*6.28
@@ -382,7 +419,7 @@ function pickSheep(x,y,ignore){
     for(const part of [lamb.body,lamb.head]){
       part.getWorldPosition(center)
       const d=Math.hypot(center.x-x,center.y-H+y)
-      const radius=Math.max(45,lamb.size*(part===lamb.body?1.12:.84))
+      const radius=Math.max(45,Math.min(84,20*W/canvas.clientWidth),lamb.size*(part===lamb.body?1.12:.84))
       if(d<=radius&&center.z>best){
         nearest=lamb
         best=center.z
@@ -414,6 +451,38 @@ function offerButterfly(a,x,y){
   }
   a.target=target
 }
+const food=feedControls(canvas,{
+  point,
+  start(){
+    if(active||pointer!==null||!herd.some(h=>canEat(h,t)))return false
+    active={wheat:true,diner:null}
+    return true
+  },
+  move(x,y,keyboard=false){
+    if(!active?.wheat)return
+    let target=pickSheep(x,y)
+    if(keyboard)target=herd.filter(h=>canEat(h,t)).sort((a,b)=>b.size-a.size)[0]
+    // Keep the selection while the head rises from the grass.
+    if(!target&&active.diner&&Math.hypot(active.lockX-x,active.lockY-y)<45&&
+       Math.hypot(active.diner.pos.x-x,active.diner.pos.y-y)<active.diner.size*2.3)target=active.diner
+    if(!canEat(target,t))target=null
+    if(target!==active.diner)Object.assign(active,{diner:target,lockX:x,lockY:y})
+    if(!target)return
+    const mouth=target.head.localToWorld(new T.Vector3(0,-.46,.74))
+    const box=canvas.getBoundingClientRect()
+    return {x:box.left+mouth.x*box.width/W,y:box.top+(H-mouth.y)*box.height/H,
+      scale:T.MathUtils.clamp(target.size*box.height/H/48,.5,.95)}
+  },
+  finish(cancel){
+    if(!active?.wheat)return
+    const h=active.diner
+    active=null
+    if(cancel||!meadow.feed(h,t))return
+    h.react()
+    affection(h)
+    audio.crunch?.(h.pos.x/W)
+  }
+})
 function follow(x,y){
   Object.assign(cursor,{x,y,at:t})
 }
@@ -502,7 +571,7 @@ function drop(cancel=false){
   }
   if(a.detached==null)a.detached=t
   const {x,y}=a,auto=y<980
-  const target=meadow.landing(Math.max(96,Math.min(845,x)),auto?1460:Math.min(1510,Math.max(1060+x*.17,y+82)))
+  const target=meadow.landing(Math.max(96,Math.min(W-96,x)),auto?1460:Math.min(1510,Math.max(1060+x*941/W*.17,y+82)))
   if(!target){
     burst(x,y,18,32)
     active=null
@@ -580,7 +649,8 @@ animateHugs()
 climateState.flies=wind.butterflies.map(({insect:{position:p}})=>({x:p.x,y:H-p.y}))
 climateState.onHug=greet
 climateState.partner=active?.friend
-meadow.tick(dt,t,active?.lamb??active?.target,removeSheep,!!active?.fly,climateState)
+meadow.tick(dt,t,active?.lamb??active?.target,removeSheep,!!active?.fly||!!active?.wheat,climateState)
+food.update(herd.some(h=>canEat(h,t)))
 let a=active
 weather.halo.visible=false
 if(a?.lamb)returnToSky(a)
@@ -592,10 +662,36 @@ let size
 weather.halo.visible=true
 puff.position.set(x,H-y,760);puff.rotation.y=t*1.7
 puff.scale.setScalar((39+Math.max(0,y-940)*.129)*smooth((t-a.detached)*7))
-let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=a.size;meadow.release();sheep(x,a.ty,size,x>500?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
+let h=weather.halo;h.position.set(x,H-y,865);h.scale.setScalar(puff.scale.x*3.6);h.material.opacity=.96*(1-k);if(k>=1){impactAt=t;U.impact.value.set(x,H-a.ty,0);herd.forEach(h=>h.react());size=a.size;meadow.release();sheep(x,a.ty,size,x>W/2?-.32:.32,t);burst(x,a.ty-size,32,42);puff.visible=false;active=null}}
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
 animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());nuzzle();wind.step(t,meadow.time,herd,active);render()}
+function resize(){
+  const view=canvas.getBoundingClientRect()
+  const next=Math.max(941,Math.round(H*view.width/view.height))
+  if(next!==W){
+    // Cancel transitory gestures while the layout is being remapped.
+    food.cancel()
+    pointer=null
+    active=null
+    puff.visible=false
+    hugs.length=0
+    for(const h of herd){
+      h.flight=h.fold=0
+      h.hug=null
+    }
+    W=U.span.value=cam.right=next
+    cam.updateProjectionMatrix()
+    meadow.resize(W)
+    for(const h of herd)h.update()
+    for(const fly of wind.butterflies)fly.last=null
+  }
+  const k=Math.min(devicePixelRatio*view.height/H,Math.sqrt(2000000/(W*H)),1.12)
+  if(canvas.width!==Math.floor(W*k)||canvas.height!==Math.floor(H*k))R.setSize(W*k,H*k,false)
+}
+resize()
+window.addEventListener('resize',resize)
+new ResizeObserver(resize).observe(canvas)
 if(location.hash=="#film")window.frame=n=>{t=n/30;if(n>=32&&n<33.25)take(410,470);if(n>=32&&n<=96){let u=smooth((n-32)/64);move(410+110*Math.sin(6*u)+20*u,470+905*u)}if(n>=96&&n<97.25)drop()
 if(n>=187.5&&n<188.75)take(herd.at(-1).pos.x,herd.at(-1).pos.y)
 if(n>=187.5&&n<=255){

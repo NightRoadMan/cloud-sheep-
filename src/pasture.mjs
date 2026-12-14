@@ -1,6 +1,6 @@
 // Project the area occupied by each lamb onto the sloping pasture. Stretch the
 // vertical axis so a circular clearance in this space covers a wider silhouette.
-const WIDTH=941
+const BASE=941
 const ratio=1.47
 const radius=1.56
 const clamp=v=>Math.max(0,Math.min(1,v))
@@ -23,14 +23,50 @@ export function clear(a,b,c,d){
      distance2(b,c,d)<gap2||distance2(d,a,b)<gap2)return false
   return !(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)
 }
-function inside(p){
-  const margin=Math.max(59,1.47*p.size)
-  return p.x>=margin&&p.x<=WIDTH-margin&&p.y>=992+.128*p.x+.39*p.size&&p.y+p.size<=1520
-}
 function end(h){
   return h.route?.to??h.leap?.top??h.pos
 }
+export function canEat(h,now){
+  return h&&!h.walk&&!h.hug&&h.sleep<.15&&now-h.born>.65&&now-h.fed>1.55
+}
+
 export function pasture(herd,random=Math.random){
+  let width=BASE
+  const slope=x=>x*BASE/width
+  function inside(p){
+    const margin=Math.max(59,1.47*p.size)
+    return p.x>=margin&&p.x<=width-margin&&p.y>=992+.128*slope(p.x)+.39*p.size&&p.y+p.size<=1520
+  }
+  // Preserve individual sheep across rotations. Place the largest first
+  // and only search nearby if a narrower screen would overlap two sheep.
+  function resize(next){
+    const scale=next/width
+    width=next
+    const placed=[]
+    reservation=null
+    for(const h of [...herd].sort((a,b)=>b.size-a.size)){
+      const old=h.pos
+      h.route=h.leap=h.visit=null
+      h.walk=false
+      h.stride=0
+      h.rest=Math.max(-1.4,Math.min(1.4,h.angle))
+      const size=h.baseSize*Math.min(1.36,Math.sqrt(width/BASE))
+      const x=Math.max(64,Math.min(width-64,old.x*scale)),y=old.y+h.size
+      let spot
+      for(let factor of [1,.85,.67,.5,.32]){
+        for(let i=0;i<6000;i++){
+          const a=i*2.399963,r=14*Math.sqrt(i),s=size*factor
+          const p=point(x+r*Math.cos(a),y-s+r*.78*Math.sin(a),s)
+          if(inside(p)&&placed.every(b=>clear(p,p,b,b))){spot=p;break}
+        }
+        if(spot)break
+      }
+      h.pos=spot||point(x,y-size,size)
+      h.depth=h.pos.y
+      h.size=h.pos.size
+      placed.push(h.pos)
+    }
+  }
   const range=(a,b)=>a+(b-a)*random()
   let nextExit=0,nextLeap=6.4,clock=0,serial=0
   let reservation=null,nextVisit=.92,lastRunner=null,insect=0
@@ -39,7 +75,7 @@ export function pasture(herd,random=Math.random){
   function create(x,y,size,angle,born){
     const pos=point(x,y-size,size)
     const id=serial++
-    return {trait:traits[id%traits.length],sleep:0,wakeUntil:0,scaredUntil:0,hideUntil:0,pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
+    return {fed:-10,baseSize:size/Math.min(1.36,Math.sqrt(width/BASE)),trait:traits[id%traits.length],sleep:0,wakeUntil:0,scaredUntil:0,hideUntil:0,pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
       next:clock+(born<0?[.42,2.1,1.25,3.6,.85,2.05,4.25][id]??range(1,4):range(2.5,4.2)),
       grazing:born<0&&id%3!==2?1:0,route:null,leap:null,lastLeap:-100}
   }
@@ -54,7 +90,7 @@ export function pasture(herd,random=Math.random){
       for(let i=0;i<4600;i++){
         const a=i*2.399963,r=15*Math.sqrt(i)
         const px=x+r*Math.cos(a),py=y+r*Math.sin(a)*.84
-        const size=Math.min(limit,Math.max(21,(23+(py-1020-px*.115)*.205)*factor))
+        const size=Math.min(limit,Math.max(21,(23+(py-1020-slope(px)*.115)*.205)*factor*Math.min(1.36,Math.sqrt(width/BASE))))
         const p=point(px,py-size,size)
         if(inside(p)&&free(p,p)){
           reservation=p
@@ -73,6 +109,13 @@ export function pasture(herd,random=Math.random){
     h.stride=0
     h.leap=null
     h.next=clock+range(1.55,2.7)
+  }
+  function feed(h,now){
+    if(!canEat(h,now)||!herd.includes(h))return false
+    halt(h)
+    h.fed=now
+    h.grazing=0
+    return true
   }
   function perch(h,id,from){
     halt(h)
@@ -98,16 +141,16 @@ export function pasture(herd,random=Math.random){
   // Reserve the whole run before the butterfly invites a sheep to follow.
   function invite(available){
     if(clock<nextVisit)return
-    const score=h=>h.size+((h.pos.x<WIDTH/2)===(!insect)?30:0)-(lastRunner===h?65:0)
+    const score=h=>h.size+((h.pos.x<width/2)===(!insect)?30:0)-(lastRunner===h?65:0)
     const options=available.filter(h=>!h.walk&&h.trait!=="shy").sort((a,b)=>score(b)-score(a))
     for(const h of options){
-      const inward=h.pos.x<WIDTH/2?1:-1
+      const inward=h.pos.x<width/2?1:-1
       for(const length of [2.65,2.2,1.6,1.1, .8]){
         for(const dir of [inward,-inward]){
           for(const rise of [.31,0,.64,-.27]){
             const y=Math.min(h.depth+.82*h.size,h.pos.y+rise*h.size)
             const to=point(h.pos.x+dir*length*h.size,y,h.size)
-            if(!inside(to)||!free(h.pos,to,h)||to.x+dir*h.size*1.55>WIDTH-65||to.x+dir*h.size*1.55<65)continue
+            if(!inside(to)||!free(h.pos,to,h)||to.x+dir*h.size*1.55>width-65||to.x+dir*h.size*1.55<65)continue
             route(h,to,false)
             const r=h.route
             r.rotate=.66+Math.abs(r.turn)*.12
@@ -141,8 +184,8 @@ export function pasture(herd,random=Math.random){
     if(clock<nextExit||herd.filter(h=>!h.walk).length<=10)return
     // An outer sheep whose way is clear can leave without crossing the flock.
     for(const h of available.sort((a,b)=>Number(b.size>=55)-Number(a.size>=55))){
-      const dir=h.pos.x<WIDTH/2?-1:1
-      const to=point((dir>0?WIDTH:0)+dir*2.45*h.size,h.pos.y,h.size)
+      const dir=h.pos.x<width/2?-1:1
+      const to=point((dir>0?width:0)+dir*2.45*h.size,h.pos.y,h.size)
       if(!free(h.pos,to,h))continue
       route(h,to,true)
       nextExit=clock+.48
@@ -198,7 +241,7 @@ export function pasture(herd,random=Math.random){
     const near=herd.filter(b=>b!==h&&!b.walk).sort((a,b)=>
       Math.abs(a.pos.x-h.pos.x)-Math.abs(b.pos.x-h.pos.x))
     const candidates=near.map(b=>point(b.pos.x,b.pos.y-1.09*(h.size+b.size),h.size))
-    const side=h.pos.x<WIDTH/2?-1:1
+    const side=h.pos.x<width/2?-1:1
     for(const d of [side,-side]){
       for(const k of [2.4,1.35,.72])candidates.push(point(h.pos.x+d*k*h.size,h.pos.y,h.size))
     }
@@ -245,7 +288,7 @@ export function pasture(herd,random=Math.random){
   function tick(dt,now,held,remove,carrying=false,world={}){
     clock+=dt
     const wet=world.rain>.12,night=world.night>.54
-    const awake=h=>h!==held&&h!==world.partner&&!h.hug&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55
+    const awake=h=>now-h.fed>1.55&&h!==held&&h!==world.partner&&!h.hug&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55
     const ready=herd.filter(h=>!h.walk&&awake(h))
     const available=ready.filter(h=>h.sleep<.16)
     depart(ready)
@@ -272,9 +315,9 @@ export function pasture(herd,random=Math.random){
         h.angle+=(h.rest-h.angle)*(1-Math.exp(-dt*3))
         if(!wet&&!night&&!sleepy&&clock>=h.next&&available.includes(h)&&!h.leap&&!h.visit)wander(h)
       }
-      const feeding=!wet&&!sleepy&&h.sleep<.15&&!h.visit&&!h.leap&&!h.route&&clock<h.next-.42
+      const feeding=now-h.fed>1.55&&!wet&&!sleepy&&h.sleep<.15&&!h.visit&&!h.leap&&!h.route&&clock<h.next-.42
       h.grazing+=(Number(feeding)-h.grazing)*(1-Math.exp(-dt*5))
     }
   }
-  return {create,halt,perch,landing,tick,release(){reservation=null},get time(){return clock}}
+  return {resize,create,halt,feed,perch,landing,tick,release(){reservation=null},get time(){return clock}}
 }

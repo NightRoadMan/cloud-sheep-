@@ -138,3 +138,32 @@ for(let i=0;i<8;i++){
   run(7,{night:1})
   run(11,{flies:[{...group[0].pos}]})
 }
+
+// Rotating into a wide pasture and back preserves all sheep, including
+// those asleep and those just fed. The wide margins are also playable.
+const ids=[...group]
+const sleeper=group[1],diner=group[4]
+sleeper.sleep=1
+assert.equal(hill.feed(sleeper,hill.time),false)
+assert.equal(hill.feed(diner,hill.time),true)
+assert.equal(hill.feed(diner,hill.time),false)
+for(const width of [3618,941,2972,1700,941]){
+  hill.resize(width)
+  assert.ok(ids.every((h,i)=>h===group[i]))
+  assert.equal(sleeper.sleep,1)
+  assert.equal(diner.fed,hill.time)
+  for(const [i,h] of group.entries()){
+    assert.ok(h.pos.x>=h.size&&h.pos.x<=width-h.size)
+    assert.equal(h.pos.size,h.size)
+    for(const b of group.slice(0,i))assert.ok(clear(b.pos,b.pos,h.pos,h.pos))
+  }
+  const edge=hill.landing(width-120,1390)
+  assert.ok(edge&&edge.tx>width*.5&&edge.tx<width)
+  hill.release()
+}
+const dinnerSpot={...diner.pos}
+run(1,{night:1})
+assert.deepEqual(diner.pos,dinnerSpot)
+assert.ok(!diner.sleep&&!diner.grazing&&!diner.route&&!diner.leap)
+run(1,{})
+assert.equal(hill.feed(diner,hill.time),true)

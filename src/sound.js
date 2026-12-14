@@ -148,7 +148,29 @@ export function meadowAudio(ctx){
       voice.stop(at+length)
     }
   }
-  return {master,bird,bleat,rain,
+  function crunch(x){
+    const out=pan((x-.5)*1.1)
+    for(let i=0;i<3;i++){
+      const start=ctx.currentTime+.14+i*.345
+      const src=ctx.createBufferSource()
+      src.buffer=ctx.createBuffer(1,4200,24000)
+      const data=src.buffer.getChannelData(0)
+      let level=0
+      for(let j=0;j<data.length;j++){
+        if(Math.random()<.006)level=Math.random()
+        level*=.965
+        data[j]=between(-1,1)*(.2+level)
+      }
+      const filter=ctx.createBiquadFilter()
+      filter.type='bandpass'
+      filter.frequency.value=between(1800,3200)
+      const g=volume(out,0)
+      g.gain.setValueCurveAtTime([0,.72,.45,.22,.14,.06,0],start,.17)
+      src.connect(filter).connect(g)
+      src.start(start)
+    }
+  }
+  return {master,bird,bleat,rain,crunch,
     inhale:(x,size,at=ctx.currentTime)=>achoo(x,size,at,true),
     sneeze:(x,size,at=ctx.currentTime)=>achoo(x,size,at,false)}
 
@@ -202,6 +224,7 @@ export function soundControls(canvas){
   for(const ev of ['pointerdown','pointerup','touchend','click']){
     canvas.addEventListener(ev,()=>{if(!ctx||ctx.state!=='running')start()},{passive:true})
   }
+  document.querySelector('#wheat').addEventListener('pointerdown',start)
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)stop()
     else if(ctx)start()
@@ -216,5 +239,5 @@ export function soundControls(canvas){
       mix.rain.gain.setTargetAtTime(wet*.41,ctx.currentTime,.1)
       lastWet=wet
     }
-  },bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
+  },crunch:play('crunch'),bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
 }
