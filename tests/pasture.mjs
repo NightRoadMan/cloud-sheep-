@@ -129,7 +129,12 @@ run(1,{night:1})
 assert.equal(group[2].sleep,0)
 assert.ok(group[4].sleep>.98)
 run(6,{})
-assert.ok(group.every(h=>h.trait==='sleepy'||h.sleep<.01))
+assert.ok(group.every(h=>h.sleep<.01))
+// Cover two complete cycles of the former daytime nap timer.
+for(let i=0;i<64;i++){
+  run(.5,{night:0})
+  assert.ok(group.every(h=>h.sleep<.01))
+}
 const baby=hill.landing(460,1260,30)
 assert.ok(baby&&baby.size<=30)
 hill.release()

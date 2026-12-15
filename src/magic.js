@@ -313,7 +313,7 @@ export function magic(scene,glow,U,weather,audio,burst){
             H-h.root.position.y-h.size,t,14+Math.random()*19,16,-h.size*1.5,.95)
         }
       }
-      if(h.sleep>.58&&!world.dancing&&t-dream>=4.6){
+      if(dark&&h.sleep>.58&&!world.dancing&&t-dream>=4.6){
         if(!bubbles[i]){
           const b=bubbles[i]=sprite(scene,badges[i%3],842)
           b.userData.kind=i%3
@@ -329,7 +329,7 @@ export function magic(scene,glow,U,weather,audio,burst){
         b.userData.dot.scale.setScalar(size*.145)
       }
     }
-    for(const [i,b] of bubbles.entries())if(b&&!(herd[i]?.sleep>.58&&!world.dancing&&t-dream>=4.6))b.visible=b.userData.dot.visible=false
+    for(const [i,b] of bubbles.entries())if(b&&!(dark&&herd[i]?.sleep>.58&&!world.dancing&&t-dream>=4.6))b.visible=b.userData.dot.visible=false
     U.dream.value=smooth(t-dream,0,.32)*(1-smooth(t-dream,4.14,4.6))
     stage(t-dream,kind,w)
     for(const list of [smoke,sparks])for(const p of list){

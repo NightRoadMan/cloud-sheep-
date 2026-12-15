@@ -104,8 +104,10 @@ tickle(){
 },flight:0,fold:0,react(){curious=t},update(){
 if(!this.flight){
   size=this.size
-  root.scale.setScalar(size)
-  root.position.set(this.pos.x,H-this.pos.y-size,this.pos.y+size-1100)
+  const lift=this.toss?Math.sin(Math.PI*Math.min(1,this.toss.age/this.toss.duration)):0
+  const scale=size*(1+lift*.19)
+  root.scale.setScalar(scale)
+  root.position.set(this.pos.x,H-this.pos.y-scale,this.toss?770+lift*120:this.pos.y+size-1100)
 }
 fleece.detail(root.scale.x)
 nose.scale.set(.148,.108,.064)
@@ -138,7 +140,7 @@ legs.forEach((l,i)=>{l.scale.y=f;l.rotation.x=(i<2?1:-1)*jump*.72;l.rotation.z=(
 eyes.forEach(e=>e.scale.y=1-.965*Math.pow(Math.max(0,Math.cos(2*q)),158))
 ears.forEach((e,i)=>{e.rotation.z=(i?1:-1)*(-.535+.068*Math.sin(4*q)+jump*.81+.034*look+.155*Math.sin(16*t)*Math.pow(Math.sin(q),8))})
 fleece.scale.x=.80+.20*f+.08*Math.sin(f*3.14);shadow.material.opacity=.78-jump*.43
-const {flight,fold}=this
+const flight=this.toss?1:this.flight,fold=this.fold
 shadow.visible=contact.visible=flight===0
 if(flight){
   body.rotation.z=.1*flight*Math.sin(q*4)
@@ -332,10 +334,9 @@ if(sinceLanding<.43&&!flight){
   body.position.y*=1-.17*squash
   ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*.53*squash)
 }
-if(this.route?.roll||this.spin){
-  const rolling=this.route?.roll
-  const turns=rolling?-Math.PI*2*rolling*Math.abs(this.turn||0):this.spin
-  const tuck=rolling?Math.sin(Math.PI*Math.abs(this.turn||0))**.34:Math.min(1,Math.abs(this.spin))
+if(this.toss||this.spin){
+  const turns=this.spin+(this.toss?Math.sign(this.spin)*this.toss.age*15:0)
+  const tuck=this.toss?1:Math.min(1,Math.abs(this.spin))
   body.rotation.set(0,0,turns)
   body.position.y-=.24*tuck
   head.position.z*=1-.42*tuck
@@ -354,7 +355,7 @@ if(fleece.charge>.1&&!flight){
   body.position.y+=.14*fleece.charge*Math.abs(Math.sin(t*18))
   ears.forEach((e,i)=>e.rotation.z+=(i?1:-1)*fleece.charge*.96)
 }
-if(danceMix>0&&!this.route?.roll&&!this.spin&&!flight&&!friendly&&!this.walk&&!this.leap&&!this.visit){
+if(danceMix>0&&!this.spin&&!flight&&!friendly&&!this.walk&&!this.leap&&!this.visit){
   const amount=danceMix*(1-nap)*(1-laugh)*smooth((age-.6)/.46)*smooth(sinceLanding/.4)
   if(climateState.festival&&this.band!=null){
     const wave=Math.max(0,Math.sin((climateState.parade-this.band*.14)*Math.PI*1.2))
@@ -552,7 +553,7 @@ function take(x,y){
   if(lamb){
     meadow.halt(lamb)
     lamb.react()
-    active={lamb,x,y,sx:x,sy:y,start:t,scale:lamb.size,lifted:false,travel:0,twist:0,lastX:x,lastY:y}
+    active={lamb,x,y,sx:x,sy:y,start:t,scale:lamb.size,lifted:false,travel:0,twist:0,lastX:x,lastY:y,trail:[{x,y}]}
   }else if(overCloud(x,y)){
     active={cloud:true,x,y,sx:x,sy:y,start:t,travel:0}
   }else if(onGrass(x,y)||dog.hit(x,y)){
@@ -586,6 +587,16 @@ function move(x,y){
     Object.assign(stroke,{x,y:H-y,r:radius*.63,pressure:1})
     const dx=x-a.sx,dy=y-a.sy,distance=Math.hypot(dx,dy)
     a.travel+=Math.hypot(x-a.x,y-a.y)
+    // Keep a short tail of the stroke. Pointerup often repeats the last
+    // point, and a tiny wobble just before release should not reverse it.
+    if(x!==a.x||y!==a.y){
+      a.trail.push({x,y})
+      while(a.trail.length>2){
+        const p=a.trail[1]
+        if(Math.hypot(x-p.x,y-p.y)<22&&a.trail.length<24)break
+        a.trail.shift()
+      }
+    }
     // Accumulate signed turning of the stroke. A back-and-forth rub
     // reverses direction without enclosing a loop.
     const vx=x-a.lastX,vy=y-a.lastY
@@ -636,11 +647,13 @@ function drop(cancel=false){
     return
   }
   if(a.lamb){
-    a.lamb.spin=0
+    if(cancel)a.lamb.spin=0
     if(!a.lifted){
       const h=a.lamb
       if(!cancel&&a.spinning){
-        meadow.bowl(h,Math.abs(a.vx)>8?Math.sign(a.vx):Math.sign(a.twist))
+        const dx=a.x-a.trail[0].x,dy=a.y-a.trail[0].y
+        if(Math.hypot(dx,dy)>6)meadow.bowl(h,dx,dy)
+        else meadow.bowl(h,a.vx,a.vy)
         audio.landing?.(a.x/W,h.size)
         burst(h.pos.x,h.pos.y+h.size,9,17)
       }else if(!cancel&&a.travel<26&&t-a.start<.56){
@@ -864,7 +877,8 @@ function resize(){
     puff.visible=false
     hugs.length=0
     for(const h of herd){
-      h.flight=h.fold=h.spin=h.turn=0
+      if(h.toss)continue
+      h.flight=h.fold=h.spin=0
       h.hug=null
     }
     W=U.span.value=cam.right=next

@@ -1,6 +1,6 @@
 // Project the area occupied by each lamb onto the sloping pasture. Stretch the
 // vertical axis so a circular clearance in this space covers a wider silhouette.
-const BASE=941
+const BASE=941,HEIGHT=1672
 const ratio=1.47
 const radius=1.56
 const clamp=v=>Math.max(0,Math.min(1,v))
@@ -56,6 +56,10 @@ export function pasture(herd,random=Math.random){
     const placed=[]
     reservation=null
     for(const h of [...herd].sort((a,b)=>b.size-a.size)){
+      if(h.toss){
+        h.pos.x*=scale
+        continue
+      }
       const old=h.pos
       h.route=h.leap=h.visit=null
       h.walk=false
@@ -93,7 +97,7 @@ export function pasture(herd,random=Math.random){
   }
   function free(from,to,ignore){
     if(reservation&&!clear(from,to,reservation,reservation))return false
-    return herd.every(h=>h===ignore||clear(from,to,h.pos,end(h)))
+    return herd.every(h=>h===ignore||h.toss||clear(from,to,h.pos,end(h)))
   }
   function landing(x,y,limit=Infinity){
     // Reserve a clear spot before the puff starts its descent.
@@ -147,7 +151,6 @@ export function pasture(herd,random=Math.random){
     h.visit=null
     if(h.route)h.rest=h.angle
     h.route=null
-    h.turn=0
     h.stride=0
     h.leap=null
     h.next=clock+range(1.55,2.7)
@@ -258,18 +261,16 @@ export function pasture(herd,random=Math.random){
     h.angle=r.heading-r.turn*(1-f)
     // Short acceleration and braking ramps with constant speed in between.
     const a=Math.min(.25,.32/r.duration)
-    const progress=r.roll?1-(1-u)**2:(u<a?u*u/(2*a):u>1-a?1-a-(1-u)**2/(2*a):u-a/2)/(1-a)
+    const progress=(u<a?u*u/(2*a):u>1-a?1-a-(1-u)**2/(2*a):u-a/2)/(1-a)
     const x=r.from.x+(r.to.x-r.from.x)*progress
     const y=r.from.y+(r.to.y-r.from.y)*progress
     h.step+=Math.hypot(x-h.pos.x,(y-h.pos.y)*ratio)*4.65/h.size
-    if(r.roll)h.turn=r.roll*progress
     h.pos.x=x
     h.pos.y=y
     h.size=h.pos.size=r.from.size+(r.to.size-r.from.size)*progress
     h.baseSize=h.size/zoom()
     h.stride=clamp(Math.min(u,1-u)/a)
     if(u<1)return false
-    h.turn=0
     h.route=null
     h.next=clock+range(2.15,4.95)
     h.rest=Math.max(-1.48,Math.min(1.48,h.angle))*.74
@@ -355,7 +356,7 @@ export function pasture(herd,random=Math.random){
   function gather(x,y){
     const dist=h=>Math.hypot(h.pos.x-x,h.pos.y-y)
     for(const h of [...herd].sort((a,b)=>dist(b)-dist(a))){
-      if(h.walk||h.sleep>.2||h.hug||h.flight||h.leap||h.visit||h.route?.roll||clock<h.nextCall)continue
+      if(h.walk||h.sleep>.2||h.hug||h.flight||h.leap||h.visit||clock<h.nextCall)continue
       const angle=Math.atan2(y-h.pos.y,x-h.pos.x)
       const length=Math.min(620,dist(h)-120-h.size*1.65)
       if(length<40)continue
@@ -371,39 +372,42 @@ export function pasture(herd,random=Math.random){
       }
     }
   }
-  function bowl(h,dir){
+  // The final swipe is a screen-space vector, independent of the direction
+  // of the spin. The sheep is airborne and no longer occupies a pasture lane.
+  function bowl(h,vx,vy){
+    const length=Math.hypot(vx,vy)
+    if(!length)return
     halt(h)
     h.grazing=0
-    const reach=Math.min(8*h.size,.78*width)
-    // If another animal blocks the lane, roll along a slight incline.
-    search:for(const sign of [dir,-dir]){
-      for(let d=reach;d>h.size*.29;d-=9){
-        for(const slope of [0,.23,-.23,.47,-.47]){
-          const x=h.pos.x+sign*d,y=h.pos.y+d*slope
-          const to=destination(h,x,y)
-          if(!inside(to)||!free(h.pos,to,h))continue
-          route(h,to,false)
-          Object.assign(h.route,{roll:sign,rotate:.08,duration:.44+d/550})
-          break search
-        }
-      }
-    }
-    const sign=h.route?.roll||dir
-    const length=h.route?.length||0
+    h.walk=true
+    const dx=vx/length,dy=vy/length,margin=h.size*3
+    const edge=(x,d,limit)=>d===0?Infinity:((d>0?limit+margin:-margin)-x)/d
+    const distance=Math.min(edge(h.pos.x,dx,width),edge(h.pos.y,dy,HEIGHT))
+    const duration=.32+.69*distance/Math.hypot(width,HEIGHT)
+    const speed=distance/duration
+    h.toss={vx:dx*speed,vy:dy*speed,age:0,duration,margin}
     for(const other of herd){
-      const dx=(other.pos.x-h.pos.x)*sign
-      if(dx<=0||dx>length+3.4*(h.size+other.size)||Math.abs(other.pos.y-h.pos.y)>1.55*(h.size+other.size))continue
-      if(other.walk||other.hug||other.visit||other.flight||other.route?.roll)continue
+      if(other.walk||other.hug||other.visit||other.flight)continue
+      const x=other.pos.x-h.pos.x,y=other.pos.y-h.pos.y
+      const along=x*dx+y*dy,across=Math.abs(x*dy-y*dx)
+      if(along<=0||across>1.55*(h.size+other.size))continue
       halt(other)
-      other.leap={start:clock+Math.max(0,(h.route?.duration||0)*dx/(length+2*h.size)-.43),
-        top:other.pos,height:.88,twist:sign}
+      other.leap={start:clock+Math.max(0,along/speed-.43),
+        top:other.pos,height:.88,twist:Math.sign(dx)||1}
     }
-    return h.route
+  }
+  function flyOut(h,dt){
+    const f=h.toss
+    f.age+=dt
+    h.pos.x+=dt*f.vx
+    h.pos.y+=dt*f.vy
+    const {x,y}=h.pos
+    return x < -f.margin||x>width+f.margin||y < -f.margin||y>HEIGHT+f.margin
   }
   function tick(dt,now,held,remove,carrying=false,world={}){
     clock+=dt
     const wet=world.rain>.12,night=world.night>.54
-    const awake=h=>!h.route?.roll&&now-h.fed>1.55&&h!==held&&h!==world.partner&&!h.hug&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55
+    const awake=h=>now-h.fed>1.55&&h!==held&&h!==world.partner&&!h.hug&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55
     const ready=herd.filter(h=>!h.walk&&awake(h))
     const available=ready.filter(h=>h.sleep<.16)
     depart(ready)
@@ -418,8 +422,12 @@ export function pasture(herd,random=Math.random){
       if(!held&&!carrying)befriend(available,world.onHug)
     }
     for(const h of [...herd]){
+      if(h.toss){
+        if(flyOut(h,dt))remove(h)
+        continue
+      }
       if(held===h||world.partner===h||h.hug)continue
-      if(world.dancing&&!h.walk&&!h.route?.roll){
+      if(world.dancing&&!h.walk){
         // A route can be abandoned in place: its whole path was reserved.
         // Let a jump or a butterfly already on a nose finish naturally.
         if(h.route)halt(h)
@@ -428,10 +436,10 @@ export function pasture(herd,random=Math.random){
         if(wet&&h.hideUntil<clock)shelter(h)
         else if(!night&&!wet&&h.sleep<.1)shy(h,world.flies)
       }
-      const nap=h.trait==='sleepy'&&clock%16>9
-      const sleepy=!world.dancing&&!wet&&!h.walk&&awake(h)&&clock>=h.wakeUntil&&(night||nap)
+      const sleepy=night&&!world.dancing&&!wet&&!h.walk&&awake(h)&&clock>=h.wakeUntil
       if(sleepy&&h.route){h.route=null;h.stride=0;h.rest=h.angle*.58}
-      h.sleep+=(Number(sleepy)-h.sleep)*(1-Math.exp(-dt*3.8))
+      const rate=sleepy&&h.trait==='sleepy'?5.5:3.8
+      h.sleep+=(Number(sleepy)-h.sleep)*(1-Math.exp(-dt*rate))
       if(h.visit&&clock>=h.visit.sneeze+1.38)h.visit=null
       if(h.leap&&clock-h.leap.start>=1.08)h.leap=null
       if(h.route){
