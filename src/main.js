@@ -822,7 +822,8 @@ meadow.tick(dt,t,active?.lamb??active?.target,removeSheep,!!active?.fly||!!activ
 for(const h of herd){
   if(!h.baby)continue
   if(climateState.night>.52)h.sawNight=true
-  if(h.sawNight&&climateState.dawn>.5)h.readyToGrow=true
+  // A direct switch to day also ends the night, without a dawn phase.
+  if(h.sawNight&&climateState.night<.48)h.readyToGrow=true
   if(h.readyToGrow&&!active&&meadow.grow(h)){
     h.grew=t
     h.react()

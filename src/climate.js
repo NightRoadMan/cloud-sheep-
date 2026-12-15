@@ -1,25 +1,27 @@
 import * as T from 'three'
+import {daylight} from './daylight.mjs'
 
 const smooth=T.MathUtils.smoothstep
 const clamp=T.MathUtils.clamp
 export function climate(scene,U,audio){
   const state={night:0,rain:0,tilt:0,dawn:0,dusk:0,dew:0}
-  // A manual sunset should not advance the season clock.
+  const clock=daylight()
   const seasons=U.seasons={value:new T.Vector3()}
   const light=U.light={value:new T.Vector4()}
   const air=U.air={value:new T.Vector4()}
   const timeButton=document.querySelector('#time')
   const phone=document.querySelector('#tilt')
-  let phase=0,seek=0,wet=-100,elapsed=0,tilt=0,enabled=false
+  let wet=-100,elapsed=0,tilt=0,enabled=false
   function label(){
-    const i=Math.round(phase)%4
+    const i=Math.round(clock.sky.phase)%4
     timeButton.dataset.phase=i
-    timeButton.title=['Перейти к закату','Перейти к ночи','Перейти к рассвету','Перейти ко дню'][i]
+    timeButton.title=i<2?'Перейти к ночи':'Перейти ко дню'
     timeButton.setAttribute('aria-label',timeButton.title)
   }
   label()
   timeButton.onclick=()=>{
-    seek=Math.max(Math.round(phase),seek)+1
+    clock.toggle()
+    label()
   }
   function orient(e){
     if(!enabled||e.gamma==null||e.beta==null)return
@@ -54,14 +56,13 @@ export function climate(scene,U,audio){
   function shower(){wet=elapsed}
   function step(dt){
     elapsed+=dt
-    const previous=Math.round(phase)
-    phase=phase<seek?Math.min(seek,phase+dt/4):phase+dt/90
-    if(Math.round(phase)!==previous)label()
-    const weight=i=>1-smooth(Math.abs((phase+6-i)%4-2),.25,.75)
+    const previous=Math.round(clock.sky.phase)%4
+    clock.step(dt)
+    const {phase,dusk,night,dawn}=clock.sky
+    if(Math.round(phase)%4!==previous)label()
     const year=elapsed/360
     const season=i=>1-smooth(Math.abs((year+6-i)%4-2),.28,.72)
     seasons.value.set(season(1),season(2),season(3)) // autumn, winter, spring
-    const dusk=weight(1),night=weight(2),dawn=weight(3)
     const age=elapsed-wet
     const rain=smooth(age,0,.8)*(1-smooth(age,6,8))
     const dew=smooth(age,6.6,8.8)*(1-smooth(age,16,21))
