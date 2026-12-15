@@ -1,11 +1,13 @@
 import {vapor} from './vapor.js'
 import * as T from 'three'
 export function sky(scene,U,vaporImage){
+U.party={value:new T.Vector3()}
+U.dream={value:0}
 let bg=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:U,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,.99,1.);}',fragmentShader:`
 uniform vec4 light,air;
 uniform vec3 seasons;
 uniform float span;
-uniform vec3 bow;
+uniform vec3 bow,party;
 float hash(vec2 p){
   vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
   a+=dot(a,a.yzx+33.33);
@@ -62,7 +64,19 @@ if(night>0.){
   float m=length(moon);
   sky+=night*vec3(.47,.71,1.)*exp(-m/93.)*.6;
   float crescent=(1.-smoothstep(56.,58.,m))*smoothstep(50.,52.,length(moon-vec2(22.,19.)));
-  sky=mix(sky,vec3(.99,.972,.854),night*crescent);
+  sky=mix(sky,vec3(.99,.972,.854),night*crescent*(1.-party.x));
+  if(party.x>0. && m<89.){
+    vec2 q=moon/80.;
+    vec3 n=vec3(q,sqrt(max(0.,1.-dot(q,q))));
+    vec2 tile=vec2(atan(n.x,n.z)*6.+party.y*.81,asin(clamp(q.y,-1.,1.))*6.);
+    vec2 seam=abs(fract(tile)-.5);
+    float edge=1.-smoothstep(.38,.51,max(seam.x,seam.y));
+    vec3 hue=.56+.42*cos(hash(floor(tile))*5.+vec3(.7,2.1,3.9));
+    float spec=pow(max(0.,dot(n,normalize(vec3(-.43,.41,1.)))),11.);
+    vec3 glass=mix(vec3(.19,.21,.45),hue,edge)*(.71+.3*n.z)+edge*spec*.89;
+    glass+=.42*pow(1.-n.z,3.);
+    sky=mix(sky,glass,(1.-smoothstep(78.,81.,m))*party.x);
+  }
 }
 sky=mix(sky,vec3(.382,.514,.633)+.23*(1.-h),light.w*.48);
 vec3 rainbow=vec3(0.);
@@ -72,7 +86,8 @@ if(air.y>0.){
   // thickness all the way to the horizon, even on an ultrawide screen.
   float offset=length(px-vec2(span*.5,bow.x))-bow.y;
   float dist=.943+offset/bow.z;
-  rainbow=.56+.44*cos((dist-1.)*42.+vec3(0.,2.1,4.2));
+  float hue=clamp((1.015-dist)/.145,0.,1.)*.78;
+  rainbow=.14+.86*clamp(abs(fract(hue+vec3(0.,.6667,.3333))*6.-3.)-1.,0.,1.);
   float band=smoothstep(.85,.901,dist)*(1.-smoothstep(.989,1.035,dist));
   opacity=.72*air.y*band*smoothstep(.461,.533,v.y)*(1.-night*.84);
 }
@@ -108,7 +123,13 @@ let w=160+((i*57)%170)
 let s=cloud(0,0,w,w*(.19+.09*(i%3)),i%4,-1250+i,.43+i%3*.12)
 clouds.push({s,i,w})}
 let halo=cloud(0,0,1,1,2,745)
-return {halo,cores,step(t,active,dt){
+function band(x,y){
+  if(U.air.value.y<.17||y>889)return -1
+  const {x:cy,y:r,z:s}=bow.value
+  const u=(.072-(Math.hypot(x-U.span.value*.5,1672-y-cy)-r)/s)/.145
+  return u<-.08||u>1.08?-1:Math.max(0,Math.min(6,Math.floor(u*7)))
+}
+return {halo,cores,band,step(t,active,dt){
 gas.stir(t,active,dt)
 const width=U.span.value/941,spread=Math.min(1.53,Math.sqrt(width))
 const landscape=T.MathUtils.smoothstep(U.span.value,1120,2150)
@@ -117,7 +138,7 @@ const lift=landscape*U.air.value.y
 const rise=222+132*landscape
 const half=Math.min(1260,U.span.value*(.455-.10*landscape))
 const radius=(half*half+rise*rise)/(2*rise)
-bow.value.set(794+rise-radius,radius,313+57*landscape)
+bow.value.set(794+rise-radius,radius,426+76*landscape)
 for(let {s,i,w} of clouds){
  s.visible=i<Math.round(5*Math.sqrt(width))
  s.material.opacity=(.43+i%3*.12)*(1-.78*lift)
@@ -127,13 +148,13 @@ for(let {s,i,w} of clouds){
 const sx=spread*(1-.18*lift),sy=1-.23*lift
 for(let {s,x,y,w,h,i} of cores){
  s.position.x=U.span.value*.5+(x-470.5)*sx+U.air.value.x*(92+i*2)+Math.sin(t*.42)*45+Math.sin(t*.76+i*3)*14
- s.position.y=1672-420-(y-420)*sy+118*lift+Math.sin(t*.6+i*2)*11
+ s.position.y=1672-420-(y-420)*sy+118*lift-112*U.party.value.x+Math.sin(t*.6+i*2)*11
  s.scale.set(w*sx*(1+.064*Math.sin(t*.67+i)),h*sy*(1+.077*Math.cos(t*.86+i)),1)
  if(active?.merge){
    const pulse=Math.sin(Math.PI*Math.min(1,(t-active.drop)/.69))
    s.scale.multiplyScalar(1+.17*pulse*Math.exp(-Math.hypot(x-active.x,y-active.y)/260))
  }
- s.material.color.setHex(i>4?0xf5f0ff:0xffffff).multiplyScalar(1-U.light.value.w*.53)
+ s.material.color.setHex(i>4?0xf5f0ff:0xffffff).multiplyScalar(1-U.light.value.w*.53-U.party.value.z*.32)
  s.rotation.z=.055*Math.sin(t*.54+i)
 }
 }}

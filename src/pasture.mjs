@@ -87,7 +87,7 @@ export function pasture(herd,random=Math.random){
     const pos=point(x,y-size,size)
     const id=serial++
     const stature=baby?.54:Math.min(1.13,Math.max(.81,size/sizeAt(x,y)))
-    return {fed:-10,baseSize:size/zoom(),stature,trait:traits[id%traits.length],sleep:0,wakeUntil:0,scaredUntil:0,hideUntil:0,pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
+    return {baby,voice:6-id%7,fed:-10,baseSize:size/zoom(),stature,trait:traits[id%traits.length],sleep:0,wakeUntil:0,scaredUntil:0,hideUntil:0,pos,depth:pos.y,angle,rest:angle,step:0,stride:0,
       next:clock+(born<0?[.42,2.1,1.25,3.6,.85,2.05,4.25][id]??range(1,4):range(2.5,4.2)),
       grazing:born<0&&id%3!==2?1:0,route:null,leap:null,lastLeap:-100}
   }
@@ -147,6 +147,7 @@ export function pasture(herd,random=Math.random){
     h.visit=null
     if(h.route)h.rest=h.angle
     h.route=null
+    h.turn=0
     h.stride=0
     h.leap=null
     h.next=clock+range(1.55,2.7)
@@ -257,16 +258,18 @@ export function pasture(herd,random=Math.random){
     h.angle=r.heading-r.turn*(1-f)
     // Short acceleration and braking ramps with constant speed in between.
     const a=Math.min(.25,.32/r.duration)
-    const progress=(u<a?u*u/(2*a):u>1-a?1-a-(1-u)**2/(2*a):u-a/2)/(1-a)
+    const progress=r.roll?1-(1-u)**2:(u<a?u*u/(2*a):u>1-a?1-a-(1-u)**2/(2*a):u-a/2)/(1-a)
     const x=r.from.x+(r.to.x-r.from.x)*progress
     const y=r.from.y+(r.to.y-r.from.y)*progress
     h.step+=Math.hypot(x-h.pos.x,(y-h.pos.y)*ratio)*4.65/h.size
+    if(r.roll)h.turn=r.roll*progress
     h.pos.x=x
     h.pos.y=y
     h.size=h.pos.size=r.from.size+(r.to.size-r.from.size)*progress
     h.baseSize=h.size/zoom()
     h.stride=clamp(Math.min(u,1-u)/a)
     if(u<1)return false
+    h.turn=0
     h.route=null
     h.next=clock+range(2.15,4.95)
     h.rest=Math.max(-1.48,Math.min(1.48,h.angle))*.74
@@ -328,10 +331,79 @@ export function pasture(herd,random=Math.random){
       }
     }
   }
+  function grow(h){
+    if(!h.baby||h.walk||h.hug||h.flight||reservation)return false
+    const feet=h.pos.y+h.size
+    for(let i=0;i<3400;i++){
+      const a=i*2.4,r=Math.sqrt(i)*13
+      const x=h.pos.x+r*Math.cos(a),foot=Math.min(1520,feet+r*.52*Math.sin(a))
+      const size=Math.max(sizeAt(x,foot),h.size*1.48)
+      const p=point(x,foot-size,size)
+      if(!inside(p)||!free(p,p,h))continue
+      halt(h)
+      h.stature=1
+      h.pos=p
+      h.depth=p.y
+      h.size=size
+      h.baseSize=size/zoom()
+      h.baby=false
+      h.grazing=0
+      return true
+    }
+    return false
+  }
+  function gather(x,y){
+    const dist=h=>Math.hypot(h.pos.x-x,h.pos.y-y)
+    for(const h of [...herd].sort((a,b)=>dist(b)-dist(a))){
+      if(h.walk||h.sleep>.2||h.hug||h.flight||h.leap||h.visit||h.route?.roll||clock<h.nextCall)continue
+      const angle=Math.atan2(y-h.pos.y,x-h.pos.x)
+      const length=Math.min(620,dist(h)-120-h.size*1.65)
+      if(length<40)continue
+      for(const [factor,bias] of [[1,0],[.82,-.45],[.82,.45],[.55,0],[.37,-.65],[.37,.65],[.2,0]]){
+        const to=destination(h,h.pos.x+Math.cos(angle+bias)*length*factor,h.pos.y+Math.sin(angle+bias)*length*factor)
+        if(!inside(to)||!free(h.pos,to,h))continue
+        route(h,to,false)
+        h.route.duration=h.route.length/(h.size*3.4)+.3
+        h.route.rotate=.32
+        h.nextCall=clock+.6
+        h.grazing=0
+        break
+      }
+    }
+  }
+  function bowl(h,dir){
+    halt(h)
+    h.grazing=0
+    const reach=Math.min(8*h.size,.78*width)
+    // If another animal blocks the lane, roll along a slight incline.
+    search:for(const sign of [dir,-dir]){
+      for(let d=reach;d>h.size*.29;d-=9){
+        for(const slope of [0,.23,-.23,.47,-.47]){
+          const x=h.pos.x+sign*d,y=h.pos.y+d*slope
+          const to=destination(h,x,y)
+          if(!inside(to)||!free(h.pos,to,h))continue
+          route(h,to,false)
+          Object.assign(h.route,{roll:sign,rotate:.08,duration:.44+d/550})
+          break search
+        }
+      }
+    }
+    const sign=h.route?.roll||dir
+    const length=h.route?.length||0
+    for(const other of herd){
+      const dx=(other.pos.x-h.pos.x)*sign
+      if(dx<=0||dx>length+3.4*(h.size+other.size)||Math.abs(other.pos.y-h.pos.y)>1.55*(h.size+other.size))continue
+      if(other.walk||other.hug||other.visit||other.flight||other.route?.roll)continue
+      halt(other)
+      other.leap={start:clock+Math.max(0,(h.route?.duration||0)*dx/(length+2*h.size)-.43),
+        top:other.pos,height:.88,twist:sign}
+    }
+    return h.route
+  }
   function tick(dt,now,held,remove,carrying=false,world={}){
     clock+=dt
     const wet=world.rain>.12,night=world.night>.54
-    const awake=h=>now-h.fed>1.55&&h!==held&&h!==world.partner&&!h.hug&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55
+    const awake=h=>!h.route?.roll&&now-h.fed>1.55&&h!==held&&h!==world.partner&&!h.hug&&!h.visit&&!h.leap&&now-h.born>1.5&&now-h.tickled>1.55
     const ready=herd.filter(h=>!h.walk&&awake(h))
     const available=ready.filter(h=>h.sleep<.16)
     depart(ready)
@@ -347,7 +419,7 @@ export function pasture(herd,random=Math.random){
     }
     for(const h of [...herd]){
       if(held===h||world.partner===h||h.hug)continue
-      if(world.dancing&&!h.walk){
+      if(world.dancing&&!h.walk&&!h.route?.roll){
         // A route can be abandoned in place: its whole path was reserved.
         // Let a jump or a butterfly already on a nose finish naturally.
         if(h.route)halt(h)
@@ -372,5 +444,5 @@ export function pasture(herd,random=Math.random){
       h.grazing+=(Number(feeding)-h.grazing)*(1-Math.exp(-dt*5))
     }
   }
-  return {resize,create,halt,feed,perch,landing,projected,placement,settle,tick,release(){reservation=null},get time(){return clock}}
+  return {grow,gather,bowl,resize,create,halt,feed,perch,landing,projected,placement,settle,tick,release(){reservation=null},get time(){return clock}}
 }

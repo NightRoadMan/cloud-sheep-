@@ -1,3 +1,5 @@
+import {corgi} from './corgi.js'
+import {magic} from './magic.js'
 import {earOfWheat,feedControls} from './wheat.js'
 import {canEat,pasture} from './pasture.mjs'
 import {soundControls} from "./sound.js"
@@ -92,7 +94,7 @@ const {legs,eyes,ears,lids,pupils,fleece,tail,nose,smile,giggle,sprigs}=model(bo
 const danceParts={legs,ears,shadow,contact,eyes,lids,smile,giggle}
 const snack=earOfWheat(head)
 let phase=rand()*6.28,curious=-10,hero=born>=0
-herd.push({...meadow.create(x,y,size,angle,born,baby),landed:-10,root,body,head,nose,size,born,walk:null,fed:-10,tickled:-10,voiceUntil:-10,lastHearts:-10,
+herd.push({...meadow.create(x,y,size,angle,born,baby),landed:-10,root,body,head,nose,fleece,size,born,gold:-100,spark:-100,grew:-100,spin:0,walk:null,fed:-10,tickled:-10,voiceUntil:-10,lastHearts:-10,
 tickle(){
   this.react()
   this.tickled=t
@@ -330,8 +332,34 @@ if(sinceLanding<.43&&!flight){
   body.position.y*=1-.17*squash
   ears.forEach((ear,i)=>ear.rotation.z+=(i?1:-1)*.53*squash)
 }
-if(danceMix>0&&!flight&&!friendly&&!this.walk&&!this.leap&&!this.visit){
+if(this.route?.roll||this.spin){
+  const rolling=this.route?.roll
+  const turns=rolling?-Math.PI*2*rolling*Math.abs(this.turn||0):this.spin
+  const tuck=rolling?Math.sin(Math.PI*Math.abs(this.turn||0))**.34:Math.min(1,Math.abs(this.spin))
+  body.rotation.set(0,0,turns)
+  body.position.y-=.24*tuck
+  head.position.z*=1-.42*tuck
+  legs.forEach(l=>l.scale.y*=1-.87*tuck)
+  eyes.forEach(e=>e.visible=false)
+  lids.forEach(e=>e.visible=true)
+}
+const growth=t-this.grew
+if(growth<.65&&!flight){
+  const spring=Math.sin(19*growth)*Math.exp(-growth*6)
+  body.scale.set(1-.16*spring,1+.25*spring,1)
+  body.position.y+=Math.sin(Math.PI*growth/.65)*.4
+  ears.forEach((e,i)=>e.rotation.z+=(i?1:-1)*spring*.7)
+}
+if(fleece.charge>.1&&!flight){
+  body.position.y+=.14*fleece.charge*Math.abs(Math.sin(t*18))
+  ears.forEach((e,i)=>e.rotation.z+=(i?1:-1)*fleece.charge*.96)
+}
+if(danceMix>0&&!this.route?.roll&&!this.spin&&!flight&&!friendly&&!this.walk&&!this.leap&&!this.visit){
   const amount=danceMix*(1-nap)*(1-laugh)*smooth((age-.6)/.46)*smooth(sinceLanding/.4)
+  if(climateState.festival&&this.band!=null){
+    const wave=Math.max(0,Math.sin((climateState.parade-this.band*.14)*Math.PI*1.2))
+    body.position.y+=amount*.5*wave**4
+  }
   dance(this,danceParts,beat,amount*((eating||tempted) ? .28 : 1),phase)
 }
 shadow.position.x=.23+.8*(dawn-dusk)
@@ -351,6 +379,8 @@ const puff=group(scene);coat(puff,1,1,1);glow(puff,0xfffaff,3.6,3.6,.6)
 puff.visible=false
 const wind=breeze(scene,glow,rand,U)
 let active=null,particles=[]
+const dog=corgi(scene,glow)
+const tricks=magic(scene,glow,U,weather,audio,burst)
 function burst(x,y,n,s,dir=0){
 for(let i=0;i<n;i++){let dot=glow(scene,0xfffbe1,s*rand()+6,s*.6,1),a=rand()*6.28
 particles.push({dot,x,y,dx:dir?dir*s*(2+rand()*4):Math.cos(a)*s*3*rand(),dy:dir?s*(rand()*4-1):(Math.sin(a)-.6)*s*2,start:t,life:.45+rand()*.65})}}
@@ -421,7 +451,7 @@ function nuzzle(){
       root.position.y+=(cy+Math.sin(t*10)*2*h.hug.side-nose.y)*amount
       root.position.z+=(630-root.position.z)*amount
       if(amount>.03||h===a&&carry&&back<.95){
-        for(const part of root.children)if(part.isSprite)part.visible=false
+        for(const part of root.children)if(part.isSprite&&part!==h.aura)part.visible=false
       }
     }
   }
@@ -509,6 +539,8 @@ function follow(x,y){
 function take(x,y){
   follow(x,y)
   if(active)return
+  active=tricks.hit(x,y,t)
+  if(active)return
   const fly=wind.grab(x,y)
   if(fly){
     const owner=herd.find(h=>h.visit?.insect===fly.j)
@@ -520,20 +552,29 @@ function take(x,y){
   if(lamb){
     meadow.halt(lamb)
     lamb.react()
-    active={lamb,x,y,sx:x,sy:y,start:t,scale:lamb.size,lifted:false,travel:0}
+    active={lamb,x,y,sx:x,sy:y,start:t,scale:lamb.size,lifted:false,travel:0,twist:0,lastX:x,lastY:y}
   }else if(overCloud(x,y)){
     active={cloud:true,x,y,sx:x,sy:y,start:t,travel:0}
+  }else if(onGrass(x,y)||dog.hit(x,y)){
+    active={path:true,x,y}
+    dog.command(x,y,W,t,true)
   }
 }
 function move(x,y){
   if(!active||active.drop!=null)return
   const a=active
+  if(a.path&&Math.hypot(x-a.x,y-a.y)>4)dog.command(x,y,W,t)
   if(a.fly)offerButterfly(a,x,y)
+  if(a.star)a.target=pickSheep(x,y)
   if(a.cloud){
     a.travel+=Math.hypot(x-a.x,y-a.y)
     if(a.detached==null&&!a.rain&&y<665&&a.travel-Math.hypot(x-a.sx,y-a.sy)>120){
       a.rain=true
       climateSystem.shower()
+    }
+    if(a.rain&&!a.storm&&a.travel-Math.hypot(x-a.sx,y-a.sy)>680&&t-a.start<4){
+      a.storm=true
+      tricks.shake(t)
     }
     if(!a.rain&&a.detached==null&&y>665&&y-a.sy>110){
       a.detached=t
@@ -545,8 +586,21 @@ function move(x,y){
     Object.assign(stroke,{x,y:H-y,r:radius*.63,pressure:1})
     const dx=x-a.sx,dy=y-a.sy,distance=Math.hypot(dx,dy)
     a.travel+=Math.hypot(x-a.x,y-a.y)
+    // Accumulate signed turning of the stroke. A back-and-forth rub
+    // reverses direction without enclosing a loop.
+    const vx=x-a.lastX,vy=y-a.lastY
+    if(Math.hypot(vx,vy)>8){
+      if(a.vx!=null){
+        const turn=Math.atan2(a.vx*vy-a.vy*vx,a.vx*vx+a.vy*vy)
+        if(Math.abs(turn)<2.42)a.twist+=turn
+      }
+      a.vx=vx;a.vy=vy;a.lastX=x;a.lastY=y
+      if(Math.abs(a.twist)>3.4&&a.travel>radius*1.45)a.spinning=true
+      if(a.spinning)a.lamb.spin=-a.twist
+    }
     // Short strokes on the fleece tickle. A deliberate pull lifts the lamb.
-    if(Math.abs(dy)>(a.rubbing?1.55:.95)*radius||distance>(a.rubbing?2.6:1.88)*radius){
+    if(a.spinning){a.lamb.grazing=0}
+    else if(Math.abs(dy)>(a.rubbing?1.55:.95)*radius||distance>(a.rubbing?2.6:1.88)*radius){
       a.lifted=true
       a.liftAt=t
       a.facing=T.MathUtils.clamp(a.lamb.angle,-.52,.52)
@@ -556,6 +610,7 @@ function move(x,y){
     }
   }
   if(a.lifted){
+    tricks.paint(a,x,y,t)
     const target=pickSheep(x,y,a.lamb)
     if(target&&target!==a.friend){
       meadow.halt(target)
@@ -568,6 +623,11 @@ function move(x,y){
 function drop(cancel=false){
   const a=active
   if(!a||a.drop!=null)return
+  if(a.path||a.dream||a.star){
+    if(a.star)tricks.release(!cancel&&a.target,t)
+    active=null
+    return
+  }
   if(a.fly){
     if(!cancel&&a.target){
       meadow.perch(a.target,a.fly.j,a.fly.insect.position.clone())
@@ -576,7 +636,22 @@ function drop(cancel=false){
     return
   }
   if(a.lamb){
-    if(!a.lifted){active=null;return}
+    a.lamb.spin=0
+    if(!a.lifted){
+      const h=a.lamb
+      if(!cancel&&a.spinning){
+        meadow.bowl(h,Math.abs(a.vx)>8?Math.sign(a.vx):Math.sign(a.twist))
+        audio.landing?.(a.x/W,h.size)
+        burst(h.pos.x,h.pos.y+h.size,9,17)
+      }else if(!cancel&&a.travel<26&&t-a.start<.56){
+        const length=audio.sing?.(a.x/W,h)
+        if(length)h.voiceUntil=t+length
+        h.react()
+        h.grazing=0
+      }
+      active=null
+      return
+    }
     if(!cancel&&a.friend&&!a.friend.walk){
       a.lamb.flight=0
       const size=meadow.projected(a.lamb,a.friend.pos.x,a.friend.pos.y)
@@ -715,11 +790,14 @@ t=now;U.time.value=t
 const dt=lastTime===null?0:Math.min(.25,Math.max(0,t-lastTime))
 lastTime=t
 climateSystem.step(dt)
-const playingBeat=audio.beat()
+tricks.update(t,herd,climateState,active)
+const playingBeat=audio.beat()??(climateState.festival?t*2.5:null)
 climateState.dancing=playingBeat!==null
 if(climateState.dancing)beat=playingBeat
 danceMix=T.MathUtils.damp(danceMix,Number(climateState.dancing),9,dt)
 if(!climateState.dancing&&danceMix<.002)danceMix=0
+U.party.value.x=danceMix*climateState.night
+U.party.value.y=beat
 U.pixel.value=canvas.width/W
 stroke.pressure*=Math.exp(-dt*4.6)
 comb(stroke.x,stroke.y,stroke.r,stroke.pressure,t,climateState.tilt)
@@ -728,6 +806,17 @@ climateState.flies=wind.butterflies.map(({insect:{position:p}})=>({x:p.x,y:H-p.y
 climateState.onHug=greet
 climateState.partner=active?.friend
 meadow.tick(dt,t,active?.lamb??active?.target,removeSheep,!!active?.fly||!!active?.wheat,climateState)
+for(const h of herd){
+  if(!h.baby)continue
+  if(climateState.night>.52)h.sawNight=true
+  if(h.sawNight&&climateState.dawn>.5)h.readyToGrow=true
+  if(h.readyToGrow&&!active&&meadow.grow(h)){
+    h.grew=t
+    h.react()
+    tricks.poof(h,t)
+  }
+}
+dog.update(t,dt,W,climateState,meadow)
 food.update(herd.some(h=>canEat(h,t)))
 let a=active
 weather.halo.visible=false
@@ -775,7 +864,7 @@ function resize(){
     puff.visible=false
     hugs.length=0
     for(const h of herd){
-      h.flight=h.fold=0
+      h.flight=h.fold=h.spin=h.turn=0
       h.hug=null
     }
     W=U.span.value=cam.right=next

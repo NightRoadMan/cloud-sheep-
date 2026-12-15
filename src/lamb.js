@@ -22,7 +22,7 @@ function group(parent,x=0,y=0,z=0){
 
 // Soft key, reflected sky and a warm rim. The spatial accents stay attached
 // to the local surface while the light follows the normals in camera space.
-function satin(shade){
+export function satin(shade){
   return new T.ShaderMaterial({
     vertexShader:`varying vec3 local,N;
       void main(){
@@ -44,7 +44,7 @@ function satin(shade){
   })
 }
 // Wool and its fine guard hairs share the same displaced surface.
-const fluff={stroke:{value:new T.Vector4(0,0,0,0)},gust:{value:new T.Vector2()}}
+const fluff={tint:{value:new T.Vector3(1,1,1)},charge:{value:0},stroke:{value:new T.Vector4(0,0,0,0)},gust:{value:new T.Vector2()}}
 export function comb(x,y,r,pressure,time,tilt){
   fluff.stroke.value.set(x,y,r,pressure)
   fluff.gust.value.set(time,tilt)
@@ -52,13 +52,15 @@ export function comb(x,y,r,pressure,time,tilt){
 const bend=`
   varying float pressure;
   uniform vec4 stroke;
+  uniform float charge;
+  uniform vec3 tint;
   uniform vec2 gust;
   vec3 softSurface(vec3 p){
     vec3 world=(modelMatrix*vec4(p,1.)).xyz;
     float press=stroke.w*exp(-dot(world.xy-stroke.xy,world.xy-stroke.xy)/(stroke.z*stroke.z+.01));
     pressure=press;
     float ripple=sin(p.y*11.+gust.x*3.)*.008+.009*gust.y;
-    return p*(1.-.24*press)+vec3(ripple*p.y,.006*sin(gust.x*3.+world.x*.04),0.);
+    return p*(1.+.14*charge-.24*press)+vec3(ripple*p.y,.006*sin(gust.x*3.+world.x*.04),0.);
   }
 `
 const porcelain=satin(`
@@ -71,10 +73,10 @@ const porcelain=satin(`
 `)
 porcelain.uniforms=fluff
 porcelain.vertexShader=bend+porcelain.vertexShader.replace('vec4(position,1.)','vec4(softSurface(position),1.)')
-porcelain.fragmentShader='varying float pressure;'+porcelain.fragmentShader.replace(
+porcelain.fragmentShader='uniform vec3 tint; varying float pressure;'+porcelain.fragmentShader.replace(
   'vec3 n=normalize(N);',
   'vec3 n=normalize(N+vec3(dFdx(pressure),dFdy(pressure),0.)*8.);'
-).replace('max(col,vec3(0.))','max(col*(1.-.16*pressure),vec3(0.))')
+).replace('max(col,vec3(0.))','max(col*tint*(1.-.16*pressure),vec3(0.))')
 const ivory=satin(`
   col=vec3(.913,.915,.953)+key*.091+n.y*.023+vec3(.096,.051,.003)*warm+rim*.065;
 `)
@@ -160,13 +162,13 @@ const silk=new T.ShaderMaterial({
     void main(){
       float u=strand.x;
       vec3 n=normalize(normalMatrix*normal);
-      vec3 p=(modelViewMatrix*vec4(softSurface(position),1.)).xyz;
+      vec3 p=(modelViewMatrix*vec4(softSurface(position+normal*charge*u*(.24+.11*strand.y)),1.)).xyz;
       float wind=.032*sin(gust.x*4.+position.y*12.+strand.y)+.07*gust.y;
       p.x+=length(modelMatrix[0].xyz)*wind*u*u;
       float key=dot(n,vec3(-.52,.84,.3));
       float edge=1.-abs(n.z);
       vec3 hue=vec3(.8,.79,.84)+key*.23+vec3(.22,.17,.09)*edge+strand.y*.042;
-      color=vec4(hue,(.125+.59*edge*edge)*(1.-u*.82));
+      color=vec4(hue*tint,(.125+charge*.66+.59*edge*edge)*(1.-u*.82));
       gl_Position=projectionMatrix*vec4(p,1.);
     }`,
   fragmentShader:`
@@ -174,7 +176,13 @@ const silk=new T.ShaderMaterial({
     void main(){gl_FragColor=vec4(pow(max(color.rgb,vec3(0.)),vec3(2.2)),color.a);}`
 })
 export function coat(parent,w,h,d,large=true){
-  return part(parent,wool[large?1:0],porcelain,0,0,0,w,h,d)
+  const o=part(parent,wool[large?1:0],porcelain,0,0,0,w,h,d)
+  o.onBeforeRender=()=>{
+    fluff.tint.value.set(1,1,1)
+    fluff.charge.value=0
+    porcelain.uniformsNeedUpdate=true
+  }
+  return o
 }
 
 // Horizontal sections of the face: the forehead tapers, the muzzle projects
@@ -264,6 +272,14 @@ export function model(body,head,large){
   const fleece=coat(body,1,.977,1.095,large)
   const fibers=new T.LineSegments(hairs[large?1:0],silk)
   fleece.add(fibers)
+  fleece.tint=new T.Vector3(1,1,1)
+  fleece.charge=0
+  // Materials are shared. Set the current coat for both render passes.
+  fleece.onBeforeRender=fibers.onBeforeRender=function(){
+    fluff.tint.value.copy(fleece.tint)
+    fluff.charge.value=fleece.charge
+    this.material.uniformsNeedUpdate=true
+  }
   // Reuse both meshes. Hysteresis avoids toggling as the sheep takes a step.
   fleece.detail=size=>{
     if(large?size>48:size<56)return

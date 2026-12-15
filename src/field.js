@@ -62,8 +62,8 @@ export function lens(R,cam,scene,U){
 const target=new T.WebGLRenderTarget(1,1,{samples:2})
 let post=new T.Scene()
 post.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-uniforms:{span:U.span,light:U.light,air:U.air,pic:{value:target.texture}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
-varying vec2 v;uniform float span;uniform sampler2D pic;uniform vec4 air,light;
+uniforms:{dream:U.dream,party:U.party,span:U.span,light:U.light,air:U.air,pic:{value:target.texture}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
+varying vec2 v;uniform float dream;uniform vec3 party;uniform float span;uniform sampler2D pic;uniform vec4 air,light;
 void main(){
 float blur=1.-smoothstep(.007,.105,v.y);
 vec3 c=texture2D(pic,v).rgb;
@@ -85,8 +85,17 @@ c=mix(c,c*vec3(1.08,.8,.725)+vec3(.092,.027,.064),light.x*(.36+.64*ground));
 c+=light.z*vec3(.067,.032,.018)*ground;
 float star=smoothstep(.54,.99,c.r)*smoothstep(.63,1.,c.g)*(1.-smoothstep(.35,.86,c.b));
 vec3 blue=c*vec3(.42,.54,.8)+vec3(.002,.016,.075);
-c=mix(c,blue,light.y*(ground+(1.-ground)*smoothstep(.31,.89,c.r))*(1.-star));
+float vignette=dream*(1.-smoothstep(330.,367.,length((v-vec2(.5,1190./1672.))*vec2(span,1672.))));
+float beamLight=party.x*smoothstep(.36,.83,c.r)*.39;
+c=mix(c,blue,light.y*(1.-vignette)*(1.-beamLight)*(ground+(1.-ground)*smoothstep(.31,.89,c.r))*(1.-star));
 c=mix(c,c*vec3(.72,.8,.91)+vec3(.025,.052,.074),light.w*ground);
+if(party.x>0.){
+  vec2 ray=vec2((v.x-.682)*span/1672.,v.y-.928);
+  float angle=atan(ray.x,-ray.y);
+  float beam=pow(max(0.,cos(angle*16.+sin(party.y*.46)*3.)),9.);
+  vec3 tint=.55+.45*cos(angle*5.+party.y*.83+vec3(0.,2.1,4.2));
+  c+=party.x*tint*(.045+.19*beam)*smoothstep(.04,.2,length(ray));
+}
 gl_FragColor=vec4(c,1.);}` })))
 return ()=>{target.setSize(R.domElement.width,R.domElement.height);R.setRenderTarget(target);R.render(scene,cam);R.setRenderTarget(null);R.render(post,cam)}
 }

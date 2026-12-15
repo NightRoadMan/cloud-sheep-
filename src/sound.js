@@ -209,7 +209,47 @@ export function meadowAudio(ctx){
       brush.start(at,0,.13)
     }
   }
-  return {master,bird,bleat,rain,crunch,
+  // Individual notes use one field recording so successive taps form a scale.
+  function sing(x,h){
+    const src=ctx.createBufferSource(),at=ctx.currentTime
+    const key=[0,2,4,5,7,9,11][h.voice]+(h.baby?12:0)
+    const rate=.8*2**(key/12)
+    src.buffer=calls[0]
+    src.playbackRate.value=rate
+    const d=Math.min(.68,src.buffer.duration/rate)
+    const gain=volume(pan(x-.5),.51)
+    gain.gain.setValueAtTime(.51,at+d*.61)
+    gain.gain.exponentialRampToValueAtTime(.0001,at+d)
+    src.connect(gain)
+    src.start(at)
+    src.stop(at+d)
+    return d
+  }
+  function chime(x){
+    const out=pan(x-.5)
+    for(const [i,hz] of [784,988,1175,1568].entries()){
+      const at=ctx.currentTime+i*.072,o=ctx.createOscillator(),g=volume(out,0)
+      o.frequency.value=hz
+      g.gain.setValueAtTime(0,at)
+      g.gain.linearRampToValueAtTime(.074,at+.009)
+      g.gain.exponentialRampToValueAtTime(.0001,at+.61)
+      o.connect(g);o.start(at);o.stop(at+.62)
+    }
+  }
+  function airPop(x,storm){
+    const at=ctx.currentTime+(storm?.54:0),d=storm?1.82:.42
+    const src=ctx.createBufferSource(),b=ctx.createBiquadFilter(),g=volume(pan(x-.5),0)
+    src.buffer=shower.buffer
+    b.type='lowpass'
+    b.frequency.setValueAtTime(storm?660:3600,at)
+    b.frequency.exponentialRampToValueAtTime(storm?93:340,at+d*.53)
+    g.gain.setValueCurveAtTime(storm?[0,1.4,.52,1.4,.77,.9,.46,.33,.15,0]:[0,1.1,.45,.28,.12,0],at,d)
+    src.connect(b).connect(g)
+    src.start(at,0,d)
+    if(!storm)puff(x,65,at,true)
+  }
+  return {master,bird,bleat,rain,crunch,sing,chime,
+    poof:x=>airPop(x,false),thunder:x=>airPop(x,true),
     cloud:(x,size,at=ctx.currentTime)=>puff(x,size,at,true),
     landing:(x,size,at=ctx.currentTime)=>puff(x,size,at,false),
     inhale:(x,size,at=ctx.currentTime)=>achoo(x,size,at,true),
@@ -298,6 +338,6 @@ export function soundControls(canvas){
       mix.rain.gain.setTargetAtTime(wet*.41,ctx.currentTime,.1)
       lastWet=wet
     }
-  },cloud:play('cloud'),landing:play('landing'),
+  },sing:play('sing'),poof:play('poof'),chime:play('chime'),thunder:play('thunder'),cloud:play('cloud'),landing:play('landing'),
     crunch:play('crunch'),bleat:play('bleat'),inhale:play('inhale'),sneeze:play('sneeze')}
 }

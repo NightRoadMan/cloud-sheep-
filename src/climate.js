@@ -88,11 +88,12 @@ export function climate(scene,U,audio){
     uniforms:U,depthWrite:false,transparent:true,
     vertexShader:`
     attribute vec4 seed;
-    uniform vec4 light,air;
+    uniform vec4 light,air;uniform vec3 party;
     uniform float time,pixel,span;
     uniform vec3 seasons;
-    varying vec4 data;
+    varying vec4 data;varying vec3 disco;
     void main(){
+      disco=vec3(0.);
       float k=seed.w,t=air.w,x=seed.x*941.,y=0.,z=650.;
       float reach=0.,alpha=0.,a=air.x*.42+.12;
       float ground=990.+x*.13+seed.y*560.;
@@ -115,7 +116,9 @@ export function climate(scene,U,audio){
       }else if(k<3.5){
         y=835.+seed.y*690.+sin(t*1.3+seed.x*20.)*35.;
         x+=cos(t*.77+seed.z*43.)*48.;
-        reach=29.+seed.y*37.;
+        reach=29.+seed.y*37.+party.x*42.;
+        y+=party.x*63.*sin(party.y*1.57+seed.z*27.);
+        disco=party.x*(.56+.52*cos(seed.x*33.+party.y*.6+vec3(0.,2.1,4.2)));
         alpha=light.y*(.62+.38*sin(seed.x*71.+t*2.4));
       }
       if(k>3.5){
@@ -130,7 +133,7 @@ export function climate(scene,U,audio){
       gl_PointSize=max(1.,reach*pixel);
     }`,
     fragmentShader:`
-    varying vec4 data;
+    varying vec4 data;varying vec3 disco;
     void main(){
       vec2 p=gl_PointCoord*2.-1.;
       float d=length(p),f;
@@ -145,6 +148,7 @@ export function climate(scene,U,audio){
       }else if(data.x<3.5){
         f=exp(-d*d*5.)*.56+exp(-d*d*69.)*2.;
         c=mix(vec3(1.,.67,.012),vec3(1.,1.,.18),1.-smoothstep(.05,.22,d));
+        c=mix(c,disco*2.4,clamp(length(disco),0.,1.));
       }
       if(data.x>3.5){c=vec3(.92,.97,1.);f=1.-smoothstep(.1,.93,d);}
       gl_FragColor=vec4(c,clamp(f*data.y,0.,1.));
