@@ -1,4 +1,4 @@
-import {corgi} from './corgi.js'
+import {wolfGame} from './wolf.js'
 import {magic} from './magic.js'
 import {earOfWheat,feedControls} from './wheat.js'
 import {canEat,pasture} from './pasture.mjs'
@@ -30,7 +30,7 @@ const scene=new T.Scene,cam=new T.OrthographicCamera(0,W,H,0,1,4000)
 cam.position.z=2000
 
 document.body.style.setProperty('--pic','url("'+landscape.src+'")')
-canvas.setAttribute('aria-label','Перетащите бабочку на нос овечки. Подёргайте облако или потяните его кусочек на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку. Перетащите на неё колосок, пока она не спит.')
+canvas.setAttribute('aria-label','Поймайте волка в овечьей шубке и перетащите на облако. Перетащите бабочку на нос овечки. Подёргайте облако или потяните его кусочек на траву или верните овечку в облако. Потрите шерсть, чтобы пощекотать овечку. Перетащите на неё колосок, пока она не спит.')
 let U={tex:{value:new T.Texture(landscape)},time:{value:0},impact:{value:new T.Vector3(0,0,10)}}
 U.pixel={value:1}
 U.span={value:W}
@@ -355,7 +355,18 @@ if(fleece.charge>.1&&!flight){
   body.position.y+=.14*fleece.charge*Math.abs(Math.sin(t*18))
   ears.forEach((e,i)=>e.rotation.z+=(i?1:-1)*fleece.charge*.96)
 }
-if(danceMix>0&&!this.spin&&!flight&&!friendly&&!this.walk&&!this.leap&&!this.visit){
+if(this.riding){
+  shadow.visible=contact.visible=false
+  legs.forEach((l,i)=>{
+    l.scale.y*=.79
+    l.rotation.z+=(i%2?1:-1)*(.72+.1*Math.sin(t*10))
+  })
+  body.rotation.z+=.087*Math.sin(t*10)
+  head.rotation.z+=.15*Math.sin(t*8)
+  smile.visible=false
+  giggle.visible=true
+}
+if(danceMix>0&&!this.riding&&!this.spin&&!flight&&!friendly&&!this.walk&&!this.leap&&!this.visit){
   const amount=danceMix*(1-nap)*(1-laugh)*smooth((age-.6)/.46)*smooth(sinceLanding/.4)
   if(climateState.festival&&this.band!=null){
     const wave=Math.max(0,Math.sin((climateState.parade-this.band*.14)*Math.PI*1.2))
@@ -380,7 +391,7 @@ const puff=group(scene);coat(puff,1,1,1);glow(puff,0xfffaff,3.6,3.6,.6)
 puff.visible=false
 const wind=breeze(scene,glow,rand,U)
 let active=null,particles=[]
-const dog=corgi(scene,glow)
+const wolf=wolfGame(scene,glow,weather,meadow,herd,audio,burst,removeSheep,affection)
 const tricks=magic(scene,glow,U,weather,audio,burst)
 function burst(x,y,n,s,dir=0){
 for(let i=0;i<n;i++){let dot=glow(scene,0xfffbe1,s*rand()+6,s*.6,1),a=rand()*6.28
@@ -466,7 +477,7 @@ function pickSheep(x,y,ignore){
   let nearest=null,best=-Infinity
   // Make even a distant lamb easy to pick up with a fingertip.
   for(const lamb of herd){
-    if(lamb.walk||lamb.hug||lamb===ignore)continue
+    if(lamb.walk||lamb.riding||lamb.hug||lamb===ignore)continue
     for(const part of [lamb.body,lamb.head]){
       part.getWorldPosition(center)
       const d=Math.hypot(center.x-x,center.y-H+y)
@@ -483,7 +494,7 @@ function offerButterfly(a,x,y){
   const point=new T.Vector3()
   let best=Infinity,target=null
   for(const h of herd){
-    if(h.walk||h.hug||t-h.born<.45)continue
+    if(h.walk||h.riding||h.hug||t-h.born<.45)continue
     // Include the head as well as the nose. Hold the selection as the sheep
     // lifts its face from the grass and moves away from the original touch.
     h.nose.getWorldPosition(point)
@@ -542,6 +553,10 @@ function take(x,y){
   if(active)return
   active=tricks.hit(x,y,t)
   if(active)return
+  if(wolf.grab(x,y)){
+    active={wolf:true,x,y}
+    return
+  }
   const fly=wind.grab(x,y)
   if(fly){
     const owner=herd.find(h=>h.visit?.insect===fly.j)
@@ -556,15 +571,11 @@ function take(x,y){
     active={lamb,x,y,sx:x,sy:y,start:t,scale:lamb.size,lifted:false,travel:0,twist:0,lastX:x,lastY:y,trail:[{x,y}]}
   }else if(overCloud(x,y)){
     active={cloud:true,x,y,sx:x,sy:y,start:t,travel:0}
-  }else if(onGrass(x,y)||dog.hit(x,y)){
-    active={path:true,x,y}
-    dog.command(x,y,W,t,true)
   }
 }
 function move(x,y){
   if(!active||active.drop!=null)return
   const a=active
-  if(a.path&&Math.hypot(x-a.x,y-a.y)>4)dog.command(x,y,W,t)
   if(a.fly)offerButterfly(a,x,y)
   if(a.star)a.target=pickSheep(x,y)
   if(a.cloud){
@@ -634,7 +645,12 @@ function move(x,y){
 function drop(cancel=false){
   const a=active
   if(!a||a.drop!=null)return
-  if(a.path||a.dream||a.star){
+  if(a.wolf){
+    wolf.drop(!cancel&&overCloud(a.x,a.y),a.x,a.y)
+    active=null
+    return
+  }
+  if(a.dream||a.star){
     if(a.star)tricks.release(!cancel&&a.target,t)
     active=null
     return
@@ -830,7 +846,6 @@ for(const h of herd){
     tricks.poof(h,t)
   }
 }
-dog.update(t,dt,W,climateState,meadow)
 food.update(herd.some(h=>canEat(h,t)))
 let a=active
 weather.halo.visible=false
@@ -866,7 +881,9 @@ else if(a?.cloud&&a.detached!=null){
 }
 else weather.halo.visible=false
 particles=particles.filter(p=>{let z=(t-p.start)/p.life;p.dot.position.set(p.x+p.dx*z,H-p.y-p.dy*z-42*z*z,890);p.dot.material.opacity=1-z;if(z<1)return true;scene.remove(p.dot);p.dot.material.dispose()})
-animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());nuzzle();danceNotes(herd,beat,danceMix);wind.step(t,meadow.time,herd,active);render()}
+animateHearts();U.impact.value.z=t-impactAt;weather.step(t,active,dt);herd.forEach(h=>h.update());nuzzle()
+wolf.update(t,dt,climateState,active,overCloud)
+danceNotes(herd,beat,danceMix);wind.step(t,meadow.time,herd,active);render()}
 function resize(){
   const view=canvas.getBoundingClientRect()
   const next=Math.max(941,Math.round(H*view.width/view.height))
@@ -885,6 +902,7 @@ function resize(){
     W=U.span.value=cam.right=next
     cam.updateProjectionMatrix()
     meadow.resize(W)
+    wolf.resize(W)
     for(const h of herd)h.update()
     for(const fly of wind.butterflies)fly.last=null
   }

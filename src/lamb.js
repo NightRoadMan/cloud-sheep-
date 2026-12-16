@@ -268,7 +268,7 @@ const opened=lipShape(.153,-.43,.105),pink=lipShape(.076,-.486,.035)
 }
 
 export function model(body,head,large){
-  const legs=[],eyes=[],ears=[],lids=[],pupils=[]
+  const legs=[]
   const fleece=coat(body,1,.977,1.095,large)
   const fibers=new T.LineSegments(hairs[large?1:0],silk)
   fleece.add(fibers)
@@ -288,7 +288,6 @@ export function model(body,head,large){
     fibers.geometry=hairs[large?1:0]
   }
   const tail=part(body,sphere,ivory,0,.02,-1.02,.165,.17,.145)
-  part(head,face,charcoal)
   for(const side of [-1,1]){
     for(const j of [-1,1]){
       const leg=group(body,j*.318,-.50,side*.425)
@@ -296,6 +295,14 @@ export function model(body,head,large){
       part(leg,hoof,0x221f26)
       legs.push(leg)
     }
+  }
+  return {legs,fleece,tail,...sheepHead(head)}
+}
+
+export function sheepHead(head){
+  const eyes=[],ears=[],lids=[],pupils=[]
+  part(head,face,charcoal)
+  for(const side of [-1,1]){
     const half=group(head)
     half.scale.x=side
     part(half,horn,honey)
@@ -328,5 +335,5 @@ export function model(body,head,large){
     const leaf=part(sprigs,sphere,side>0?0x9fcc35:0x599a24,side*.116,.006,.012,.134,.023,.012)
     leaf.rotation.z=.12+side*.21
   }
-  return {legs,eyes,ears,lids,pupils,fleece,tail,nose,smile,giggle,sprigs}
+  return {eyes,ears,lids,pupils,nose,smile,giggle,sprigs}
 }

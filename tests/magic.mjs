@@ -16,12 +16,6 @@ function separated(){
     for(const k of herd.slice(i+1))assert.ok(clear(h.pos,h.pos,k.pos,k.pos))
   }
 }
-function frames(n){
-  for(let i=0;i<n;i++){
-    m.tick(1/60,m.time,null,()=>assert.fail(),true)
-    separated()
-  }
-}
 // Airborne sheep pass above their neighbours and exit the scene.
 m.bowl(front,1,0)
 assert.ok(little.leap)
@@ -37,11 +31,6 @@ assert.equal(front.pos.y,released.y)
 assert.ok(!herd.includes(front))
 assert.ok(!little.leap)
 add(151,1316,82)
-const start=herd.map(h=>({...h.pos}))
-m.gather(120,1450)
-assert.ok(herd.some(h=>h.route))
-frames(100)
-assert.ok(herd.some((h,i)=>h.pos.x<start[i].x))
 assert.ok(m.landing(420,1290))
 assert.ok(!m.grow(little),'Do not override the landing reservation')
 m.release()
@@ -90,4 +79,4 @@ assert.ok(flying.walk&&flying.toss.vx>0)
 for(let i=1;i<50;i++)landscape.tick(.1,i*.1,null,()=>rotated.pop())
 assert.equal(rotated.length,0)
 assert.ok(flying.pos.x>3200)
-console.log('Directional launch, jumping, herding, growth and rotation OK')
+console.log('Directional launch, jumping, growth and rotation OK')
